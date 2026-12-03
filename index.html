@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#202B3A" />
+    <meta name="description" content="AUTOFLOW - wire it up, keep it flowing. An endless arcade game about automations." />
+    <meta name="color-scheme" content="dark" />
+    <title>AUTOFLOW</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; height: 100%; overflow: hidden;
+        background: #1B2430; color: #F3EBDD;
+        font-family: ui-rounded, "Nunito", "Segoe UI", system-ui, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+      canvas { display: block; touch-action: none; image-rendering: auto; }
+      #glossary {
+        position: fixed; inset: 0; display: none; place-items: center;
+        background: rgba(27, 36, 48, 0.72); z-index: 10;
+      }
+      #glossary[data-open="1"] { display: grid; }
+      #glossary .panel {
+        width: min(560px, 88vw); max-height: 76vh; overflow-y: auto;
+        background: #2A384A; border: 2px solid #1B2430; border-radius: 14px;
+        padding: 24px; box-shadow: 0 3px 6px rgba(27, 36, 48, 0.22);
+      }
+      #glossary h2 { margin: 0 0 16px; font-size: 24px; letter-spacing: 0.08em; color: #F2A43A; }
+      #glossary dl { margin: 0; }
+      #glossary dt { font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: #F2A43A; margin-top: 16px; }
+      #glossary dd { margin: 4px 0 0; font-size: 15px; line-height: 1.45; color: #F3EBDD; }
+      #glossary .locked { color: #8A94A3; }
+      #glossary button {
+        margin-top: 24px; width: 100%; padding: 12px; font: inherit; font-size: 15px;
+        letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+        background: #38485D; color: #F3EBDD; border: 2px solid #1B2430; border-radius: 10px;
+      }
+      #glossary button:hover { background: #4A5D75; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="game" width="1280" height="720" aria-label="AUTOFLOW game"></canvas></div>
+    <div id="glossary" role="dialog" aria-modal="true" aria-label="Glossary"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
