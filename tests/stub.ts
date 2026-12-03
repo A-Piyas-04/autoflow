@@ -31,6 +31,7 @@ export function stubDocument(): void {
     const t: Record<string, unknown> = {
       measureText: () => ({ width: 9 }),
       createLinearGradient: () => ({ addColorStop: () => undefined }),
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
       getImageData: () => ({ data: new Uint8ClampedArray(4) }),
       canvas: { width: 1, height: 1 },
     };

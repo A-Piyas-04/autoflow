@@ -40,3 +40,31 @@ a boxed desk toy photographed on a tabletop, not a flat vector diagram.
 - [ ] Readable from across the room at a glance.
 - [ ] Nothing new allocates per frame in `sync()`.
 - [ ] `npm test` still builds every scene graph with no NaN transforms.
+
+
+## Framing and the floor
+
+`LAYOUT.floorY` in `src/art/palette.ts` is the floor. Every table leg, counter front and
+prop is positioned from it, so nothing floats and nothing sinks.
+
+Cameras are not hand-placed. Each mode has a `Shot` in `src/three/shots.ts`:
+
+```ts
+line: { dir: [0, 0.82, 1], target: [0, 0.1, 0], halfW: 6.0, halfH: 3.5 },
+```
+
+`dir` is the direction from the target to the camera, `target` is what sits in the middle
+of the screen, and `halfW`/`halfH` are the world half-extents that must stay visible.
+`Stage.setShot` solves the distance for the current aspect ratio, so an ultrawide monitor
+and a portrait phone both frame the whole set.
+
+**After changing any set's size, run `npx vitest run tests/framing.test.ts`.** It projects
+the must-see points of every mode at seven aspect ratios and fails if any leaves the safe
+area the heads-up display leaves clear, or if the set shrinks to less than half the frame.
+
+## Two rules that are easy to break
+
+- Anything resting on a surface gets `contactShadow()` from `three/kit.ts`. The real
+  shadow from the key light is not enough on a pale table.
+- Never assign `material.needsUpdate` inside `sync()`. Cache the last texture and set it
+  only when the picture actually changes.

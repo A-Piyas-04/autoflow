@@ -7,7 +7,7 @@ export type Save = {
   best: ModeScores;
   runs: ModeScores;
   terms: string[];
-  seen: { tooltips: string[] };
+  seen: { tooltips: string[]; tutorial: boolean };
   options: { sound: boolean; reducedMotion: boolean; cbPalette: boolean };
   lastPlayed: number;
 };
@@ -18,7 +18,7 @@ export function defaultSave(): Save {
     best: { line: 0, frontdesk: 0, patchshop: 0 },
     runs: { line: 0, frontdesk: 0, patchshop: 0 },
     terms: [],
-    seen: { tooltips: [] },
+    seen: { tooltips: [], tutorial: false },
     options: { sound: true, reducedMotion: false, cbPalette: false },
     lastPlayed: 0,
   };
@@ -52,7 +52,7 @@ export function migrate(raw: unknown): Save {
     best: scores(raw.best, d.best),
     runs: scores(raw.runs, d.runs),
     terms: strings(raw.terms),
-    seen: { tooltips: strings(seen.tooltips) },
+    seen: { tooltips: strings(seen.tooltips), tutorial: bool(seen.tutorial, false) },
     options: {
       sound: bool(opt.sound, d.options.sound),
       reducedMotion: bool(opt.reducedMotion, d.options.reducedMotion),

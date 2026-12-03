@@ -1,5 +1,5 @@
 import { Group, Mesh, MeshPhysicalMaterial } from 'three';
-import { P } from '../art/palette';
+import { LAYOUT, P } from '../art/palette';
 import type { HubView } from '../core/views';
 import type { Save } from '../core/storage';
 
@@ -7,6 +7,7 @@ import { cone, cyl, plane, rbox, sph } from './geom';
 import { flat, group, solid } from './kit';
 import { signLabel } from './label';
 import { mat } from './materials';
+import { plant, studioLamp } from './props';
 
 export const TIERS: readonly number[] = [100, 300, 600, 1000, 2000];
 export type HubSpot = { mode: 'line' | 'frontdesk' | 'patchshop'; x: number; title: string; hint: string; tint: () => string };
@@ -17,7 +18,13 @@ export const SPOTS: readonly HubSpot[] = [
   { mode: 'patchshop', x: 5.4, title: 'PATCH SHOP', hint: 'FIND THE FAULT', tint: () => P.green },
 ];
 
-export const HUB_FOOTPRINT = { w: 2.1, d: 1.8 };
+/**
+ * A shop's clickable area on the pavement. Pointer coordinates land on the floor plane,
+ * but a shop is three units tall, so the roof draws over pavement well behind it: with
+ * the camera looking down the hub's `dir`, a point `h` high covers the floor `h * dz/dy`
+ * further back. `back` is that reach, so clicking any part of a shop picks that shop.
+ */
+export const HUB_FOOTPRINT = { w: 2.3, front: 1.3, back: 7.4 };
 
 type Shop = {
   root: Group;
@@ -89,9 +96,14 @@ export class HubView3D implements HubView {
   private readonly shops: Shop[] = [];
 
   constructor() {
-    const street = flat(rbox(20, 0.3, 5.2, 0.12), mat(P.floorAlt, 'matte'));
-    street.position.set(0, -0.15, 1.6);
-    this.group.add(street);
+    // The street is the floor, so the whole town drops onto it in one move and every
+    // shop keeps its own local origin at pavement level.
+    this.group.position.y = LAYOUT.floorY;
+    const street = flat(rbox(22, 0.3, 5.6, 0.14), mat(P.floorAlt, 'matte'));
+    street.position.set(0, -0.15, 1.7);
+    const kerb = flat(rbox(22.6, 0.22, 6.2, 0.12), mat(P.boardEdge, 'matte'));
+    kerb.position.set(0, -0.22, 1.7);
+    this.group.add(kerb, street, this.greenery());
     for (const spot of SPOTS) {
       const shop = buildShop(spot);
       this.shops.push(shop);
@@ -109,6 +121,24 @@ export class HubView3D implements HubView {
     );
     post.position.set(-2.7, 0, 1.9);
     this.group.add(post);
+  }
+
+  /** Trees and lamps down the street: the town needs something that is not a shop. */
+  private greenery(): Group {
+    const kids: Group[] = [];
+    for (const x of [-8.4, -2.7, 2.7, 8.4]) {
+      const tree = plant(1.5);
+      tree.position.set(x, 0, 3.6);
+      kids.push(tree);
+    }
+    for (const x of [-7.9, 7.9]) {
+      const lamp = studioLamp();
+      lamp.scale.setScalar(0.8);
+      lamp.position.set(x, 0, 0.4);
+      lamp.rotation.y = x < 0 ? -0.5 : Math.PI + 0.5;
+      kids.push(lamp);
+    }
+    return group(...kids);
   }
 
   show(): void {

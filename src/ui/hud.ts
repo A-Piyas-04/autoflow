@@ -1,67 +1,13 @@
 import './hud.css';
-import { FONT, P } from '../art/palette';
+import { P } from '../art/palette';
 import { kind } from '../data/kinds';
-import type { KindId } from '../data/kinds';
 import type { Intent } from '../core/scene';
-import type { MachineId } from '../scenes/line/machines';
+import { MACHINE_ICON, applyCssPalette } from './hudmodel';
+import type { HudModel, TraySlot } from './hudmodel';
+import { CoachCard } from './coach';
 
-export type TraySlot = { id: MachineId; label: string; count: number; infinite: boolean };
-
-export type HudModel = {
-  score: number;
-  best: number;
-  wave: number;
-  combo: number;
-  strikes: number;
-  waveProgress: number;
-  queue: readonly KindId[];
-  tray: readonly TraySlot[] | null;
-  selected: MachineId | null;
-  banner: { left: number; title: string; sub: string };
-  tip: { left: number; text: string; cell: number };
-  over: { show: boolean; title: string; fresh: boolean };
-  hint: string;
-  cornerLeft: string;
-  cornerRight: string;
-  ticket: string | null;
-  /** 0..1 remaining, or -1 when the mode has no timer. */
-  timer: number;
-  showStats: boolean;
-  /** A single context button, used by Patch Shop's wrench. */
-  action: { label: string; armed: boolean } | null;
-  /** 0..1 red pulse when the player is punished. */
-  flash: number;
-};
-
-export function newHudModel(): HudModel {
-  return {
-    score: 0, best: 0, wave: 1, combo: 1, strikes: 0, waveProgress: 0,
-    queue: [], tray: null, selected: null,
-    banner: { left: 0, title: '', sub: '' },
-    tip: { left: 0, text: '', cell: -1 },
-    over: { show: false, title: '', fresh: false },
-    hint: '', cornerLeft: '', cornerRight: '', ticket: null, timer: -1, showStats: true, action: null, flash: 0,
-  };
-}
-
-export const MACHINE_ICON: Record<MachineId, { glyph: string; tint: () => string }> = {
-  belt: { glyph: '⇉', tint: () => P.slate600 },
-  agent: { glyph: '◉', tint: () => P.blue },
-  cabinet: { glyph: '▤', tint: () => P.teal },
-  dispatcher: { glyph: '◈', tint: () => P.red },
-  library: { glyph: '▥', tint: () => P.violet },
-  gate: { glyph: '⋔', tint: () => P.slate700 },
-  clock: { glyph: '◷', tint: () => P.pink },
-  desk: { glyph: '✎', tint: () => P.green },
-  bin: { glyph: '⌧', tint: () => P.grey },
-};
-
-/** Pushes every palette token into CSS custom properties, so there is one source. */
-export function applyCssPalette(): void {
-  const s = document.documentElement.style;
-  for (const [k, v] of Object.entries(P)) s.setProperty('--' + k, v);
-  s.setProperty('--font', FONT);
-}
+export { MACHINE_ICON, applyCssPalette, newHudModel } from './hudmodel';
+export type { Coach, HudModel, TraySlot } from './hudmodel';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const n = document.createElement(tag);
@@ -80,6 +26,7 @@ export class Hud {
   private readonly pips: HTMLElement[] = [];
   private readonly queue: HTMLElement[] = [];
   private slots: HTMLButtonElement[] = [];
+  private readonly coach: CoachCard;
   private lastScore = -1;
   private countIn = 0;
 
@@ -96,6 +43,7 @@ export class Hud {
     this.root.appendChild(this.nodes.flash);
     this.nodes.action = el('button', 'btn action clickable');
     this.nodes.action.addEventListener('click', () => this.emit({ t: 'ACTION' }));
+    this.coach = new CoachCard(this.root, () => this.emit({ t: 'ACTION' }));
     this.nodes.cornerLeft = el('div', 'corner left');
     this.nodes.cornerRight = el('div', 'corner right');
     this.root.append(this.nodes.tray, this.nodes.hint, this.nodes.action, this.nodes.cornerLeft, this.nodes.cornerRight);
@@ -193,6 +141,7 @@ export class Hud {
     if (m.tray) this.updateTray(m);
 
     this.nodes.hint.textContent = m.hint;
+    this.nodes.hint.classList.toggle('low', !m.tray);
     this.nodes.hint.style.display = m.hint ? '' : 'none';
     this.nodes.cornerLeft.textContent = m.cornerLeft;
     this.nodes.cornerRight.textContent = m.cornerRight;
@@ -205,6 +154,7 @@ export class Hud {
       this.nodes.action.classList.toggle('go', m.action.armed);
     }
     this.nodes.flash.style.opacity = String(Math.max(0, Math.min(1, m.flash)));
+    this.coach.update(m.coach);
     this.updateBanner(m, tickMs, alpha);
     this.updateTip(m, tickMs, alpha, anchor);
     this.updateTicket(m);
@@ -242,6 +192,7 @@ export class Hud {
       const s = tray[i];
       const b = this.slots[i];
       b.classList.toggle('on', m.selected === s.id);
+      b.classList.toggle('hint', m.trayHint === s.id && m.selected !== s.id);
       b.classList.toggle('empty', !s.infinite && s.count <= 0);
       const ct = b.querySelector('.ct');
       if (ct) {

@@ -40,16 +40,19 @@ const RAW = {
   cream: '#FFF7EA',
   white: '#FFFFFF',
 
-  // Studio set dressing.
+  // Studio set dressing. The checkers are deliberately a full step apart: on a white
+  // table under a white light, a 4% difference reads as a smudge, not as a floor.
   sky: '#CFEBFF',
   skyLow: '#FFE2CE',
-  wall: '#FFBFAE',
-  floor: '#F3D9C8',
-  floorAlt: '#FFF4EA',
-  board: '#FFF1DF',
-  boardEdge: '#E9A772',
-  tile: '#EAF1FA',
-  tileAlt: '#DCE7F5',
+  wall: '#FFA897',
+  wallLow: '#E8836F',
+  floor: '#E7C3A8',
+  floorAlt: '#FFF0E2',
+  board: '#FFF6EC',
+  boardEdge: '#D98C4E',
+  boardDeep: '#B06A32',
+  tile: '#E6EEFA',
+  tileAlt: '#C7D8EF',
 
   shadow: 'rgba(59,49,80,0.26)',
   vignette: 'rgba(255,94,85,0.30)',
@@ -69,6 +72,8 @@ export function setColourBlind(on: boolean): void {
 export const FONT = 'ui-rounded, "Nunito", "Baloo 2", "Segoe UI", system-ui, sans-serif';
 
 export const LAYOUT = {
+  /** The room's floor, in world units. Every set stands on it; nothing floats. */
+  floorY: -2.2,
   width: 1280,
   height: 720,
   cell: 96,

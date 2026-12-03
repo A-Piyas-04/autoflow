@@ -1,19 +1,23 @@
-import { Group, Mesh, MeshPhysicalMaterial } from 'three';
-import { P } from '../art/palette';
+import { Group, Mesh, MeshPhysicalMaterial, Texture } from 'three';
+import { LAYOUT, P } from '../art/palette';
 import type { ShopView } from '../core/views';
 import { BENCH_Y, slotX } from '../scenes/patchshop/state';
 import type { ShopState } from '../scenes/patchshop/state';
 import { col } from './colors';
 import { disc, plane, rbox } from './geom';
-import { flat, solid } from './kit';
+import { flat, group, solid } from './kit';
 import { inspectLabel } from './label';
 import { mat } from './materials';
 import { buildMachine } from './machines3d';
 import type { AnimCtx, Built } from './machines3d';
+import { benchClutter, pegboard, plant, rug, wallSign } from './props';
 
 const TILT = -0.42;
 
-type Bay = { host: Group; built: Built | null; key: string; card: Mesh; cardMat: MeshPhysicalMaterial; ring: Mesh };
+type Bay = {
+  host: Group; built: Built | null; key: string;
+  card: Mesh; cardMat: MeshPhysicalMaterial; map: Texture | null; ring: Mesh;
+};
 
 /** A workbench with five machines on it, and whatever the last parcel left behind. */
 export class ShopView3D implements ShopView {
@@ -22,15 +26,20 @@ export class ShopView3D implements ShopView {
   private readonly anim: AnimCtx = { t: 0, holding: false, belt: 0, lamp: P.amber, faulty: false };
 
   constructor() {
-    const bench = solid(rbox(12.4, 0.5, 3.0, 0.2), mat(P.board, 'plastic'), 0, BENCH_Y - 0.25, 0);
-    const skirt = solid(rbox(12.0, 1.0, 0.5, 0.14), mat(P.boardEdge, 'plastic'), 0, 0.5, 1.2);
-    const legs = [-5.4, 5.4].map((x) => solid(rbox(0.5, 1.0, 2.4, 0.16), mat(P.boardEdge, 'matte'), x, 0.5, 0));
-    this.group.add(bench, skirt, ...legs);
+    const bench = solid(rbox(11.6, 0.44, 2.8, 0.18), mat(P.board, 'plastic'), 0, BENCH_Y - 0.22, 0);
+    const lip = solid(rbox(11.9, 0.22, 3.1, 0.1), mat(P.boardEdge, 'plastic'), 0, BENCH_Y - 0.5, 0);
+    // Legs run from the bench's underside down to the room floor.
+    const under = BENCH_Y - 0.44;
+    const legH = under - LAYOUT.floorY;
+    const skirt = solid(rbox(11.2, 0.7, 0.4, 0.12), mat(P.boardDeep, 'matte'), 0, under - 0.35, 1.1);
+    const legs = [-5.1, 5.1].map((x) =>
+      solid(rbox(0.5, legH, 2.2, 0.16), mat(P.boardDeep, 'matte'), x, LAYOUT.floorY + legH / 2, 0));
+    this.group.add(bench, lip, skirt, ...legs, this.workshop());
 
     for (let i = 0; i < 5; i++) {
       const host = new Group();
       host.position.set(slotX(i), BENCH_Y, 0);
-      const pad = flat(disc(0.62, 28), mat(P.tile, 'plastic'));
+      const pad = flat(disc(0.78, 28), mat(i % 2 === 0 ? P.tile : P.tileAlt, 'plastic'));
       pad.rotation.x = -Math.PI / 2;
       pad.position.y = 0.012;
       host.add(pad);
@@ -50,8 +59,23 @@ export class ShopView3D implements ShopView {
         host.add(link);
       }
       this.group.add(host);
-      this.bays.push({ host, built: null, key: '', card, cardMat, ring });
+      this.bays.push({ host, built: null, key: '', card, cardMat, map: null, ring });
     }
+  }
+
+  /** The room the bench stands in: a board of tools, a sign, plants, a mat. */
+  private workshop(): Group {
+    const board = pegboard(7.4, 2.5);
+    board.position.set(-1.6, 2.9, -4.2);
+    const sign = wallSign('PATCH SHOP', 'FIND THE FAULT', P.green, 3.0);
+    sign.position.set(4.0, 3.1, -4.2);
+    const left = plant(1.2);
+    left.position.set(-6.9, LAYOUT.floorY, 0.4);
+    const right = plant(0.9);
+    right.position.set(6.8, LAYOUT.floorY, 1.0);
+    const clutter = benchClutter();
+    clutter.position.set(-4.6, BENCH_Y, 1.0);
+    return group(board, sign, left, right, clutter, rug(15, 7, P.skyLow));
   }
 
   show(): void {
@@ -78,8 +102,12 @@ export class ShopView3D implements ShopView {
       bay.cardMat.opacity += ((shown ? 1 : 0) - bay.cardMat.opacity) * 0.25;
       bay.card.visible = bay.cardMat.opacity > 0.01;
       if (shown) {
-        bay.cardMat.map = inspectLabel(rec.into, rec.out, rec.starved);
-        bay.cardMat.needsUpdate = true;
+        const map = inspectLabel(rec.into, rec.out, rec.starved);
+        if (bay.map !== map) {
+          bay.map = map;
+          bay.cardMat.map = map;
+          bay.cardMat.needsUpdate = true;
+        }
       }
       const ringMat = bay.ring.material as MeshPhysicalMaterial;
       const want = s.hover === i ? (s.armed ? 0.75 : 0.45) : 0;

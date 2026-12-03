@@ -14,6 +14,10 @@ import { spawnTick } from './spawner';
 import { UNLOCK_LABEL, WAVE_MS, waveConfig } from './waves';
 import { addCrates, burst, grantTray, newRun } from './state';
 import type { LineRun } from './state';
+import { STEPS, flowing, settled, stepOf, teachNext, teachTick, tutorialOver, wanted } from './tutorial';
+import { fillHud } from './hudfill';
+
+export type LineMode = 'run' | 'tutorial';
 
 export class LineScene implements Scene {
   tickMs = 600;
@@ -24,12 +28,17 @@ export class LineScene implements Scene {
     id, label: machine(id).label, count: 0, infinite: machine(id).infinite,
   }));
 
-  constructor(private readonly app: SceneCtx, private readonly view: LineView, private readonly seed: () => number) {
-    this.run = newRun(seed());
+  constructor(
+    private readonly app: SceneCtx,
+    private readonly view: LineView,
+    private readonly seed: () => number,
+    private readonly mode: LineMode = 'run',
+  ) {
+    this.run = newRun(seed(), mode === 'tutorial');
   }
 
   enter(): void {
-    this.run = newRun(this.seed());
+    this.run = newRun(this.seed(), this.mode === 'tutorial');
     this.tickMs = this.run.cfg.tickMs;
     this.view.show();
   }
@@ -47,11 +56,19 @@ export class LineScene implements Scene {
     run.vignette = Math.max(0, run.vignette - dt);
     if (run.phase === 'over') return;
 
+    const teaching = run.tutorial;
     run.grid.events.length = 0;
     tickGrid(run.grid);
-    spawnTick(run.grid, run.sp, run.cfg, run.rng);
+    if (teaching === null || flowing(teaching)) spawnTick(run.grid, run.sp, run.cfg, run.rng);
     this.consumeEvents();
     run.clockMs += dt;
+
+    if (teaching !== null) {
+      teachTick(run, teaching, dt);
+      this.tickMs = run.cfg.tickMs;
+      if (tutorialOver(teaching)) this.finishTutorial();
+      return;
+    }
     run.waveMs += dt;
 
     if (run.clockMs >= run.glitch.nextAt) {
@@ -62,17 +79,20 @@ export class LineScene implements Scene {
     if (isOver(run.score)) this.endRun();
   }
 
+  /** While teaching, a mistake still looks and sounds like one; it just cannot cost. */
   private consumeEvents(): void {
     const run = this.run;
+    const teaching = run.tutorial !== null;
     for (const e of run.grid.events) {
       if (e.t === 'stamp') {
         this.app.audio.play('thunk');
       } else if (e.t === 'jam') {
-        strike(run.score);
+        if (!teaching) strike(run.score);
         this.punish(WX(INLET), WZ(INLET));
       } else if (e.t === 'resolve') {
         const ok = isCorrect(e.parcel, e.dest);
         award(run.score, ok);
+        if (teaching) run.score.strikes = 0;
         if (ok) {
           this.app.audio.play('chime', 1 + run.score.combo * 0.04);
           burst(run, WX(e.cell), WZ(e.cell), kind(e.parcel.kind).colour(), 6);
@@ -104,6 +124,24 @@ export class LineScene implements Scene {
     this.app.audio.play('riser');
   }
 
+  /** The guided run never ends in a score: it hands straight over to a real one. */
+  private finishTutorial(): void {
+    this.app.save.seen.tutorial = true;
+    this.app.store.flush();
+    this.app.goto('line');
+  }
+
+  private coach(): HudModel['coach'] {
+    const t = this.run.tutorial;
+    if (t === null || tutorialOver(t)) return null;
+    const step = stepOf(t);
+    return {
+      cue: step.cue, title: step.title, body: step.body,
+      step: t.step + 1, total: STEPS.length,
+      next: step.manual, ok: settled(t),
+    };
+  }
+
   private endRun(): void {
     const run = this.run;
     run.phase = 'over';
@@ -117,42 +155,23 @@ export class LineScene implements Scene {
   }
 
   hud(): HudModel {
-    const run = this.run;
-    const m = this.model;
-    m.score = run.score.score;
-    m.best = Math.max(this.app.save.best.line, run.score.score);
-    m.wave = run.wave;
-    m.combo = run.score.combo;
-    m.strikes = run.score.strikes;
-    m.waveProgress = run.waveMs / WAVE_MS;
-    m.queue = run.sp.queue;
-    for (const slot of this.trayModel) slot.count = run.counts[slot.id] ?? 0;
-    m.tray = this.trayModel;
-    m.selected = run.selected;
-    m.banner = run.banner;
-    m.tip = run.tip;
-    m.over.show = run.phase === 'over';
-    m.over.title = 'LINE DOWN';
-    m.over.fresh = run.newBest;
-    m.hint = '';
-    m.cornerLeft = 'ESC · TOWN';
-    m.cornerRight = 'R ROTATE · C LAMP · X REMOVE';
-    m.ticket = null;
-    m.timer = -1;
-    m.showStats = true;
-    m.flash = run.vignette / 400;
-    m.action = null;
-    return m;
+    for (const slot of this.trayModel) slot.count = this.run.counts[slot.id] ?? 0;
+    const t = this.run.tutorial;
+    return fillHud(this.model, this.run, this.app.save.best.line, this.trayModel, this.coach(),
+      t === null ? null : wanted(this.run, t));
   }
 
   onInput(i: Intent): void {
     const run = this.run;
-    if (i.t === 'RESTART') {
-      if (run.phase === 'over') this.enter();
+    const teaching = run.tutorial;
+    if (i.t === 'RESTART' || i.t === 'ACTION') {
+      if (teaching !== null) teachNext(teaching);
+      else if (run.phase === 'over') this.enter();
       return;
     }
     if (i.t === 'BACK') {
-      this.app.goto('hub');
+      if (teaching !== null) this.finishTutorial();
+      else this.app.goto('hub');
       return;
     }
     if (i.t === 'MUTE') {

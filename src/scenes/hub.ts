@@ -1,3 +1,4 @@
+import { LAYOUT } from '../art/palette';
 import type { Intent, Scene, SceneCtx } from '../core/scene';
 import type { HubView } from '../core/views';
 import { newHudModel } from '../ui/hud';
@@ -6,7 +7,7 @@ import type { HudModel } from '../ui/hud';
 /** Static, non-navigable. Click a shop, the mode starts. No walking, no camera. */
 export class HubScene implements Scene {
   tickMs = 250;
-  readonly pickY = 0;
+  readonly pickY = LAYOUT.floorY;
   private t = 0;
   private hover = -1;
   private readonly model = newHudModel();

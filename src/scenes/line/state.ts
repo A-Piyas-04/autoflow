@@ -12,6 +12,8 @@ import { newScore } from './score';
 import type { ScoreState } from './score';
 import { newSpawner, refill } from './spawner';
 import type { SpawnState } from './spawner';
+import { newTutorial } from './tutorial';
+import type { TutorialState } from './tutorial';
 import { TRAY_GRANTS, waveConfig } from './waves';
 import type { WaveConfig } from './waves';
 
@@ -34,6 +36,10 @@ export type LineRun = {
   blocked: number;
   selected: MachineId;
   cursor: number;
+  /** The cell the tutorial is pointing at, or -1. Never read by the simulation. */
+  focus: number;
+  /** Non-null only while the guided first run is open. */
+  tutorial: TutorialState | null;
   px: number;
   py: number;
   phase: 'run' | 'over';
@@ -55,7 +61,7 @@ function pool(): Particle[] {
   return out;
 }
 
-export function newRun(seed: number): LineRun {
+export function newRun(seed: number, teaching = false): LineRun {
   const cfg = waveConfig(1);
   const run: LineRun = {
     grid: makeGrid(),
@@ -69,8 +75,10 @@ export function newRun(seed: number): LineRun {
     waveMs: 0,
     counts: {},
     blocked: 0,
-    selected: 'agent',
+    selected: teaching ? 'belt' : 'agent',
     cursor: -1,
+    focus: -1,
+    tutorial: teaching ? newTutorial() : null,
     px: 0,
     py: 0,
     phase: 'run',
@@ -85,10 +93,13 @@ export function newRun(seed: number): LineRun {
     chromeDirty: true,
     newBest: false,
   };
-  layStartingBelts(run);
+  // The tutorial has the player lay the first belt themselves, so it starts bare.
+  if (!teaching) {
+    layStartingBelts(run);
+    showBanner(run.banner, 'WAVE 1', 'DROP AN AGENT ON THE LINE');
+  }
   grantTray(run, 1);
   refill(run.sp, cfg, run.rng);
-  showBanner(run.banner, 'WAVE 1', 'DROP AN AGENT ON THE LINE');
   schedule(run.glitch, cfg, run.rng, 0);
   return run;
 }

@@ -1,13 +1,14 @@
-import { Group, Mesh, MeshPhysicalMaterial, Object3D } from 'three';
+import { Group, Mesh, MeshPhysicalMaterial, Texture } from 'three';
 import { P } from '../art/palette';
-import { tickEase } from '../art/shapes';
+import { glideEase, hop } from '../art/shapes';
 import { kind } from '../data/kinds';
 import type { LineView } from '../core/views';
-import { CELLS, COLS, ROWS, WX, WZ } from '../scenes/line/grid';
+import { CELLS, WX, WZ } from '../scenes/line/grid';
 import type { LineRun } from '../scenes/line/state';
 import { col } from './colors';
 import { disc, plane, rbox } from './geom';
 import { flat, group, solid } from './kit';
+import { buildFocusMark, buildLineSet, buildTable, buildTile } from './lineset';
 import { parcelLabel } from './label';
 import { mat } from './materials';
 import { buildCrate, buildFaultMark, buildInlet, buildMachine, buildOutlet } from './machines3d';
@@ -19,7 +20,10 @@ const FX_POOL = 40;
 const FACE: readonly number[] = [Math.PI / 2, 0, -Math.PI / 2, Math.PI];
 
 type Slot = { host: Group; built: Built | null; key: string };
-type ParcelView = { host: Group; body: Mesh; label: Mesh; labelMat: MeshPhysicalMaterial; bodyMat: MeshPhysicalMaterial };
+type ParcelView = {
+  host: Group; body: Mesh; label: Mesh;
+  labelMat: MeshPhysicalMaterial; bodyMat: MeshPhysicalMaterial; map: Texture | null;
+};
 
 function makeParcelView(): ParcelView {
   const bodyMat = mat(P.amber, 'gloss').clone();
@@ -28,7 +32,7 @@ function makeParcelView(): ParcelView {
   const label = new Mesh(plane(0.5, 0.56), labelMat);
   label.rotation.x = -Math.PI / 2;
   label.position.y = 0.135;
-  return { host: group(body, label), body, label, labelMat, bodyMat };
+  return { host: group(body, label), body, label, labelMat, bodyMat, map: null };
 }
 
 /** The board, its machines, its parcels and its sparks: everything the player looks at. */
@@ -39,12 +43,13 @@ export class LineView3D implements LineView {
   private readonly faults: Built[] = [];
   private readonly fx: Mesh[] = [];
   private readonly cursor: Mesh;
+  private readonly focus: { group: Group; pulse(t: number): void };
   private readonly anim: AnimCtx = { t: 0, holding: false, belt: 0, lamp: P.amber, faulty: false };
 
   constructor() {
-    this.group.add(this.table());
+    this.group.add(buildTable(), buildLineSet());
     for (let i = 0; i < CELLS; i++) {
-      const tile = flat(rbox(0.94, 0.07, 0.94, 0.06), mat((WX(i) + WZ(i)) % 2 === 0 ? P.tile : P.tileAlt, 'plastic'));
+      const tile = buildTile((WX(i) + WZ(i)) % 2 === 0);
       tile.position.set(WX(i), 0.035, WZ(i));
       this.group.add(tile);
       const host = new Group();
@@ -77,15 +82,9 @@ export class LineView3D implements LineView {
     this.cursor.rotation.x = -Math.PI / 2;
     this.cursor.visible = false;
     this.group.add(this.cursor);
-  }
-
-  /** The table the whole board is moulded into. */
-  private table(): Object3D {
-    const top = solid(rbox(COLS + 1.1, 0.5, ROWS + 1.1, 0.22), mat(P.board, 'plastic'), 0, -0.25, 0);
-    const rim = solid(rbox(COLS + 1.5, 0.3, ROWS + 1.5, 0.14), mat(P.boardEdge, 'plastic'), 0, -0.56, 0);
-    const legs = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) =>
-      solid(rbox(0.4, 0.9, 0.4, 0.16), mat(P.boardEdge, 'matte'), sx * (COLS / 2 - 0.4), -1.1, sz * (ROWS / 2 - 0.4)));
-    return group(top, rim, ...legs);
+    this.focus = buildFocusMark();
+    this.focus.group.visible = false;
+    this.group.add(this.focus.group);
   }
 
   show(): void {
@@ -139,10 +138,17 @@ export class LineView3D implements LineView {
       const pulse = 0.34 + Math.sin(this.anim.t * 6) * 0.12;
       (this.cursor.material as MeshPhysicalMaterial).opacity = reduced ? 0.4 : pulse;
     }
+
+    const f = run.focus;
+    this.focus.group.visible = f >= 0;
+    if (f >= 0) {
+      this.focus.group.position.set(WX(f), 0.04, WZ(f));
+      this.focus.pulse(reduced ? 0 : this.anim.t);
+    }
   }
 
   private syncParcels(run: LineRun, alpha: number): void {
-    const t = tickEase(alpha);
+    const t = glideEase(alpha);
     const list = run.grid.parcels;
     for (let i = 0; i < PARCEL_POOL; i++) {
       const view = this.parcels[i];
@@ -155,13 +161,21 @@ export class LineView3D implements LineView {
       const x = moving ? WX(p.from) + (WX(p.cell) - WX(p.from)) * t : WX(p.cell);
       const z = moving ? WZ(p.from) + (WZ(p.cell) - WZ(p.from)) * t : WZ(p.cell);
       const pop = Math.max(0, p.pop - alpha * 0.7);
+      const lift = moving ? hop(t) * 0.07 : 0;
       view.host.visible = true;
-      view.host.position.set(x, 0.33 + pop * 0.12, z);
+      view.host.position.set(x, 0.33 + lift + pop * 0.12, z);
       view.host.scale.setScalar(1 + pop * 0.16);
-      view.host.rotation.y = moving ? Math.sin(t * Math.PI) * 0.05 : 0;
+      view.host.rotation.y = moving ? hop(t) * 0.06 : 0;
+      view.host.rotation.z = moving ? Math.sin(t * Math.PI * 2) * 0.05 : 0;
       view.bodyMat.color.copy(col(kind(p.kind).colour()));
-      view.labelMat.map = parcelLabel(p.kind, p.required, p.stamps.length);
-      view.labelMat.needsUpdate = true;
+      // A texture swap is cheap; telling three the material changed is not, so only
+      // do it on the frame where the sticker actually becomes a different picture.
+      const map = parcelLabel(p.kind, p.required, p.stamps.length);
+      if (view.map !== map) {
+        view.map = map;
+        view.labelMat.map = map;
+        view.labelMat.needsUpdate = true;
+      }
     }
   }
 

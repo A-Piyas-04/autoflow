@@ -1,5 +1,5 @@
-import { Group, Mesh, MeshPhysicalMaterial } from 'three';
-import { P } from '../art/palette';
+import { Group, Mesh, MeshPhysicalMaterial, Texture } from 'three';
+import { LAYOUT, P } from '../art/palette';
 import type { DeskView } from '../core/views';
 import { COUNTER_Y, SLOTS, SLOT_Z, TYPES } from '../scenes/frontdesk/state';
 import type { DeskState } from '../scenes/frontdesk/state';
@@ -8,13 +8,17 @@ import { cyl, disc, plane, rbox } from './geom';
 import { flat, group, solid } from './kit';
 import { cardLabel, signLabel } from './label';
 import { mat } from './materials';
+import { crates, plant, rug, wallClock, wallSign } from './props';
 
 const POOL = 10;
 const TILT = -0.52;
 const CARD_W = 1.25;
 const CARD_H = 1.5;
 
-type CardMesh = { host: Group; face: Mesh; faceMat: MeshPhysicalMaterial; bar: Mesh; barMat: MeshPhysicalMaterial };
+type CardMesh = {
+  host: Group; face: Mesh; faceMat: MeshPhysicalMaterial;
+  bar: Mesh; barMat: MeshPhysicalMaterial; map: Texture | null;
+};
 
 function makeCard(): CardMesh {
   const bodyMat = mat(P.white, 'gloss').clone();
@@ -26,7 +30,7 @@ function makeCard(): CardMesh {
   const bar = solid(rbox(CARD_W - 0.2, 0.14, 0.08, 0.05), barMat, 0, -CARD_H / 2 + 0.18, 0.07);
   const host = group(body, face, bar);
   host.rotation.x = TILT;
-  return { host, face, faceMat, bar, barMat };
+  return { host, face, faceMat, bar, barMat, map: null };
 }
 
 /** The counter, the four destinations and the queue of people waiting. */
@@ -37,13 +41,17 @@ export class DeskView3D implements DeskView {
 
   constructor() {
     const top = solid(rbox(14, 0.34, 3.0, 0.16), mat(P.board, 'plastic'), 0, COUNTER_Y - 0.17, -0.3);
-    const front = solid(rbox(14, 1.1, 0.5, 0.14), mat(P.boardEdge, 'plastic'), 0, 0.42, 0.95);
-    const floorMark = flat(rbox(15, 0.12, 7, 0.1), mat(P.floorAlt, 'matte'));
-    floorMark.position.set(0, -0.06, 1.4);
-    this.group.add(top, front, floorMark);
+    // The counter front is a wall down to the floor, not a plank hanging in the air.
+    const faceTop = COUNTER_Y - 0.34;
+    const faceH = faceTop - LAYOUT.floorY;
+    const front = solid(rbox(14, faceH, 0.5, 0.14), mat(P.boardEdge, 'plastic'), 0, LAYOUT.floorY + faceH / 2, 0.95);
+    const kick = solid(rbox(13.4, 0.22, 0.8, 0.07), mat(P.boardDeep, 'matte'), 0, LAYOUT.floorY + 0.11, 0.8);
+    this.group.add(top, front, kick);
 
     for (const s of SLOTS) {
       const tray = solid(rbox(2.6, 0.5, 1.7, 0.2), mat(P.slate700, 'plastic'), s.x, 0.25, SLOT_Z);
+      const stand = solid(rbox(1.4, 0.25 - LAYOUT.floorY, 1.0, 0.1), mat(P.slate900, 'matte'),
+        s.x, LAYOUT.floorY / 2, SLOT_Z);
       const inner = flat(rbox(2.2, 0.2, 1.3, 0.1), mat(P.slate900, 'matte'));
       inner.position.set(s.x, 0.44, SLOT_Z);
       const type = TYPES.find((t) => t.slot === s.id);
@@ -62,11 +70,12 @@ export class DeskView3D implements DeskView {
       glow.rotation.x = -Math.PI / 2;
       glow.position.set(s.x, 0.52, SLOT_Z);
       this.slotGlow.push(glow);
-      this.group.add(tray, inner, disc_, sign, glow);
+      this.group.add(stand, tray, inner, disc_, sign, glow);
     }
 
-    const posts = [-6.4, 6.4].map((x) => solid(cyl(0.12, 0.14, 1.2, 14), mat(P.grey, 'metal'), x, 0.6, -0.3));
-    this.group.add(...posts);
+    const posts = [-6.4, 6.4].map((x) =>
+      solid(cyl(0.12, 0.14, 1.2 - LAYOUT.floorY, 14), mat(P.grey, 'metal'), x, (1.2 + LAYOUT.floorY) / 2, -0.3));
+    this.group.add(...posts, this.lobby());
 
     for (let i = 0; i < POOL; i++) {
       const c = makeCard();
@@ -74,6 +83,21 @@ export class DeskView3D implements DeskView {
       this.cards.push(c);
       this.group.add(c.host);
     }
+  }
+
+  /** The room behind the counter, so the desk is in a building and not in a void. */
+  private lobby(): Group {
+    const sign = wallSign('FRONT DESK', 'TRIAGE THE INBOX', P.blue, 3.6);
+    sign.position.set(0, 3.2, -5.2);
+    const clock = wallClock();
+    clock.position.set(4.6, 3.3, -5.2);
+    const left = plant(1.3);
+    left.position.set(-7.6, LAYOUT.floorY, 1.2);
+    const right = plant(1.0);
+    right.position.set(7.5, LAYOUT.floorY, 1.6);
+    const stack = crates();
+    stack.position.set(-7.4, LAYOUT.floorY, -2.2);
+    return group(sign, clock, left, right, stack, rug(17, 8, P.skyLow));
   }
 
   show(): void {
@@ -112,8 +136,12 @@ export class DeskView3D implements DeskView {
       }
       view.host.position.set(x, y, z);
       view.host.rotation.z = c.held ? 0.08 : 0;
-      view.faceMat.map = cardLabel(c.type.label, c.type.glyph, c.type.colour(), c.badge);
-      view.faceMat.needsUpdate = true;
+      const map = cardLabel(c.type.label, c.type.glyph, c.type.colour(), c.badge);
+      if (view.map !== map) {
+        view.map = map;
+        view.faceMat.map = map;
+        view.faceMat.needsUpdate = true;
+      }
       const left = Math.max(0, Math.min(1, (c.patience - alpha * 90) / c.max));
       view.bar.scale.x = Math.max(0.02, left);
       view.barMat.color.copy(col(left > 0.4 ? P.green : left > 0.18 ? P.amber : P.red));

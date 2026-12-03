@@ -10,8 +10,13 @@ style of glossy 3D casual games, so the renderer is Three.js and the bundle is ~
 gzipped. Do not revert this. Game rules in the spec still apply unless a comment in the
 code says otherwise (see `TRAY_GRANTS` in `waves.ts` for the one balance deviation).
 
+New players get a guided first run before they ever see a score: `scenes/line/tutorial.ts`
+is a table of steps, each with the board state it sets up, the thing it points at and the
+condition that proves the player did it. It is THE LINE with scoring suspended, not a
+separate mode. Keep it a table; keep it hands-on.
+
 Skills live in `.claude/skills/`: `autoflow-game-loop`, `autoflow-machine`,
-`autoflow-art-tokens`, `autoflow-save`. Read the matching SKILL.md before working in that
+`autoflow-art-tokens`, `autoflow-save`, `autoflow-tutorial`. Read the matching SKILL.md before working in that
 area.
 
 ## Hard constraints
@@ -44,6 +49,14 @@ area.
 - **One world unit is one grid cell.** The board is centred on the origin, `y` is up, the
   camera looks down the `+z` axis. Machines are modelled facing `+z` and rotated by
   `FACE[dir]`.
+- **Everything stands on the floor.** `LAYOUT.floorY` is the one floor height. Furniture
+  legs are sized from it, props are positioned at it, and nothing hovers or sinks.
+- **Cameras are solved, not guessed.** A mode declares a `Shot` in `three/shots.ts` — a
+  direction, a target and the half-extents that must stay on screen — and `Stage` works
+  out the distance per aspect ratio. `tests/framing.test.ts` proves no set is cropped on
+  any screen shape, and that each still fills the frame. Change a set, re-run it.
+- Give every object that touches a surface a `contactShadow()`. The key light casts a real
+  shadow, but on a pale table a toy needs the dark pool underneath or it reads as floating.
 - Colour comes only from `src/art/palette.ts`, via `col(hex)` in `three/colors.ts` or
   `--token` CSS variables injected by `applyCssPalette()`. No hex literal anywhere else.
 - Geometry and materials are **cached by key** (`three/geom.ts`, `three/materials.ts`).
@@ -55,6 +68,8 @@ area.
   soft contact shadows, one clearcoat highlight.
 - Textures are painted with the Canvas2D helpers in `src/art/shapes.ts` and cached in
   `three/label.ts`. A texture is created once per distinct visual state, never per frame.
+- **Never set `material.needsUpdate` in a frame loop.** Swap `map` and flag it only when
+  the texture actually changed, or three re-validates the shader program every frame.
 - Honour `prefers-reduced-motion` and the in-game toggle: drop shake, particles and glitch
   flicker; keep belts and state changes. No information may live in motion alone.
 

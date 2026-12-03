@@ -11,6 +11,18 @@ export function tickEase(t: number): number {
   return 0.8 + u * u * (3 - 2 * u) * 0.2;
 }
 
+/**
+ * How a parcel crosses a cell. Ease in and out of the whole hop rather than only the
+ * tail: at 600 ms a tick, a linear slide reads as a stutter, a smoothstep reads as weight.
+ */
+export function glideEase(t: number): number {
+  const u = Math.min(1, Math.max(0, t));
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
+/** The height of the little arc a parcel makes while it travels. */
+export const hop = (t: number): number => Math.sin(Math.min(1, Math.max(0, t)) * Math.PI);
+
 export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
   const rr = Math.min(r, w * 0.5, h * 0.5);
   ctx.beginPath();

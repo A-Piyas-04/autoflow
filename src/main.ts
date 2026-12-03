@@ -8,6 +8,7 @@ import { Hud, applyCssPalette } from './ui/hud';
 import { Menu } from './ui/menu';
 import { mountGlossary } from './ui/glossary';
 import { Stage } from './three/stage';
+import { SHOTS } from './three/shots';
 import { LineView3D } from './three/lineview';
 import { DeskView3D } from './three/deskview';
 import { ShopView3D } from './three/shopview';
@@ -54,13 +55,6 @@ try {
   noWebGL(err);
 }
 
-const CAMERAS: Record<SceneId, readonly number[]> = {
-  hub: [0, 5.4, 12.4, 0, 1.3, 0],
-  line: [0, 7.8, 8.4, 0, 0, -0.1],
-  frontdesk: [0, 5.6, 9.0, 0, 0.9, 0.6],
-  patchshop: [0, 5.0, 8.4, 0, 1.2, 0],
-};
-
 let current: SceneId = 'hub';
 const app: SceneCtx = {
   audio,
@@ -70,8 +64,7 @@ const app: SceneCtx = {
     if (id === current) return;
     scenes[current].exit();
     current = id;
-    const cam = CAMERAS[id];
-    stage.setCamera(cam[0], cam[1], cam[2], cam[3], cam[4], cam[5]);
+    stage.setShot(SHOTS[id]);
     stage.setView(views[id]);
     layout();
     menu.setVisible(id === 'hub');
@@ -87,25 +80,34 @@ const lineView = new LineView3D();
 const deskView = new DeskView3D();
 const shopView = new ShopView3D();
 const hubView = new HubView3D();
-const views = { hub: hubView.group, line: lineView.group, frontdesk: deskView.group, patchshop: shopView.group };
+const views: Record<SceneId, typeof hubView.group> = {
+  hub: hubView.group, line: lineView.group, tutorial: lineView.group,
+  frontdesk: deskView.group, patchshop: shopView.group,
+};
 
-/** Which shop a point on the street belongs to, or -1. */
+/** Which shop a point on the street belongs to, or -1. See HUB_FOOTPRINT. */
 function spotAt(wx: number, wz: number): number {
+  if (wz > HUB_FOOTPRINT.front || wz < -HUB_FOOTPRINT.back) return -1;
   for (let i = 0; i < SPOTS.length; i++) {
-    if (Math.abs(wx - SPOTS[i].x) <= HUB_FOOTPRINT.w && Math.abs(wz) <= HUB_FOOTPRINT.d) return i;
+    if (Math.abs(wx - SPOTS[i].x) <= HUB_FOOTPRINT.w) return i;
   }
   return -1;
 }
 
+/** A player who has never finished the tutorial gets it instead of a cold first run. */
+const routeTo = (mode: SceneId): SceneId =>
+  mode === 'line' && !store.data.seen.tutorial ? 'tutorial' : mode;
+
 const scenes: Record<SceneId, Scene> = {
-  hub: new HubScene(app, hubView, spotAt, (i) => app.goto(SPOTS[i].mode)),
+  hub: new HubScene(app, hubView, spotAt, (i) => app.goto(routeTo(SPOTS[i].mode))),
   line: new LineScene(app, lineView, seed),
+  tutorial: new LineScene(app, lineView, seed, 'tutorial'),
   frontdesk: new FrontDeskScene(app, deskView, seed),
   patchshop: new PatchShopScene(app, shopView, seed),
 };
 
 const hud = new Hud(uiHost, (i) => scenes[current].onInput(i));
-const menu = new Menu(uiHost, store.data, (id) => {
+const menu = new Menu(uiHost, store.data, () => app.goto(routeTo('line')), () => app.goto('tutorial'), (id) => {
   const o = store.data.options;
   o[id] = !o[id];
   if (id === 'sound') audio.muted = !o.sound;
@@ -127,9 +129,10 @@ function anchorCell(cell: number): { x: number; y: number } {
   return stage.project(anchorV, anchorOut);
 }
 
-const loop = new Loop(() => scenes[current], (alpha, countIn) => {
+const loop = new Loop(() => scenes[current], (alpha, countIn, fps) => {
   hud.update(scenes[current].hud(), scenes[current].tickMs, alpha, anchorCell);
   hud.setCountIn(countIn);
+  stage.quality(fps);
   stage.render();
 });
 
@@ -173,8 +176,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-const startCam = CAMERAS.hub;
-stage.setCamera(startCam[0], startCam[1], startCam[2], startCam[3], startCam[4], startCam[5]);
+stage.setShot(SHOTS.hub);
 stage.setView(views.hub);
 layout();
 favicon();

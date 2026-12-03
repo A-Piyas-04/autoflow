@@ -1,133 +1,143 @@
 import {
-  ACESFilmicToneMapping, CanvasTexture, DirectionalLight, Group, HemisphereLight, Mesh,
+  ACESFilmicToneMapping, DirectionalLight, Group, HemisphereLight, Mesh,
   MeshPhysicalMaterial, PCFSoftShadowMap, PMREMGenerator, PerspectiveCamera, Plane,
-  RepeatWrapping, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { P } from '../art/palette';
+import { LAYOUT, P } from '../art/palette';
 import { col } from './colors';
-import { plane } from './geom';
+import { plane, rbox } from './geom';
+import { solid } from './kit';
+import { checkerTexture, skyTexture } from './textures';
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
+const FLOOR_Y = LAYOUT.floorY;
 
-function checkerTexture(a: string, b: string): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const g = c.getContext('2d');
-  if (g) {
-    g.fillStyle = a;
-    g.fillRect(0, 0, 64, 64);
-    g.fillStyle = b;
-    g.fillRect(0, 0, 32, 32);
-    g.fillRect(32, 32, 32, 32);
-  }
-  const t = new CanvasTexture(c);
-  t.wrapS = RepeatWrapping;
-  t.wrapT = RepeatWrapping;
-  t.repeat.set(14, 14);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
+/**
+ * Where a mode is filmed from. `halfW`/`halfH` are the world-space half-extents that must
+ * stay on screen; the stage works the distance out from them, so nothing is ever cropped
+ * on a wide monitor or a phone. `ty` is also the height the frame is centred on.
+ */
+export type Shot = {
+  readonly dir: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+  readonly halfW: number;
+  readonly halfH: number;
+};
 
-function skyTexture(top: string, bottom: string): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 256;
-  const g = c.getContext('2d');
-  if (g) {
-    const grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, top);
-    grad.addColorStop(0.62, bottom);
-    grad.addColorStop(1, bottom);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 4, 256);
-  }
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
+export const FOV = 36;
+/** Margin kept around a shot: the heads-up display sits in it. */
+const PAD_H = 1.16;
+const PAD_W = 1.1;
+
+/**
+ * How far back the camera must stand for a shot to fit. Whichever of width or height is
+ * tighter at this aspect decides it. Pure, and shared with the test that proves no set
+ * is ever cropped.
+ */
+export function shotDistance(shot: Shot, aspect: number, fov = FOV): number {
+  const half = Math.tan((fov * Math.PI) / 360);
+  return Math.max((shot.halfH * PAD_H) / half, (shot.halfW * PAD_W) / (half * aspect));
 }
 
 /** The studio: one renderer, one camera, one lit room that every mode is staged inside. */
 export class Stage {
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(38, 16 / 9, 0.2, 120);
+  readonly camera = new PerspectiveCamera(FOV, 16 / 9, 0.2, 140);
   readonly world = new Group();
   private readonly renderer: WebGLRenderer;
   private readonly ray = new Raycaster();
   private readonly ndc = new Vector2();
   private readonly target = new Vector3(0, 0, 0);
+  private readonly dir = new Vector3(0, 0.9, 1).normalize();
   private readonly scratch = new Vector3();
-  private baseDist = 1;
+  private readonly rect = { left: 0, top: 0, width: 1, height: 1 };
+  private shot: Shot | null = null;
+  private aspect = 16 / 9;
+  private dprWanted = 1.5;
+  private dprNow = 1.5;
+  private slow = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(col(P.sky), 1);
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
 
     this.scene.background = skyTexture(P.sky, P.wall);
     const pmrem = new PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.5;
 
     this.scene.add(this.world);
     this.lights();
     this.room();
-    this.camera.position.set(0, 8.4, 9.2);
+    this.camera.position.set(0, 9, 10);
     this.camera.lookAt(this.target);
-    this.baseDist = this.camera.position.distanceTo(this.target);
   }
 
   private lights(): void {
-    this.scene.add(new HemisphereLight(col(P.sky), col(P.floor), 1.15));
-    const key = new DirectionalLight(col(P.white), 2.5);
-    key.position.set(6, 11, 7);
+    this.scene.add(new HemisphereLight(col(P.sky), col(P.floor), 1.0));
+    const key = new DirectionalLight(col(P.white), 2.6);
+    key.position.set(5.5, 12, 6);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
-    key.shadow.camera.left = -10;
-    key.shadow.camera.right = 10;
-    key.shadow.camera.top = 10;
-    key.shadow.camera.bottom = -10;
-    key.shadow.camera.far = 40;
+    key.shadow.mapSize.set(1536, 1536);
+    key.shadow.camera.left = -9;
+    key.shadow.camera.right = 9;
+    key.shadow.camera.top = 9;
+    key.shadow.camera.bottom = -9;
+    key.shadow.camera.far = 34;
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.022;
-    key.shadow.radius = 3;
+    key.shadow.radius = 2.5;
     this.scene.add(key);
-    const fill = new DirectionalLight(col(P.sky), 0.8);
+    const fill = new DirectionalLight(col(P.sky), 0.75);
     fill.position.set(-7, 5, -3);
     this.scene.add(fill);
-    const rim = new DirectionalLight(col(P.wall), 0.7);
+    const rim = new DirectionalLight(col(P.wall), 0.85);
     rim.position.set(0, 3, -9);
     this.scene.add(rim);
   }
 
-  /** Checkerboard floor and a soft wall behind: the set is the same in every mode. */
+  /** Checkerboard floor, skirting and a soft wall: the set is the same in every mode. */
   private room(): void {
-    const floor = new Mesh(plane(80, 80), new MeshPhysicalMaterial({
-      map: checkerTexture(P.floorAlt, P.floor), roughness: 0.55, clearcoat: 0.3, envMapIntensity: 0.5,
+    const floor = new Mesh(plane(90, 90), new MeshPhysicalMaterial({
+      map: checkerTexture(P.floorAlt, P.floor, 45), roughness: 0.5, clearcoat: 0.35, envMapIntensity: 0.45,
     }));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -1.2;
+    floor.position.y = FLOOR_Y;
     floor.receiveShadow = true;
-    this.scene.add(floor);
 
-    const wall = new Mesh(plane(80, 34), new MeshPhysicalMaterial({
-      color: col(P.wall), roughness: 0.9, clearcoat: 0.05, envMapIntensity: 0.4,
+    const wall = new Mesh(plane(90, 40), new MeshPhysicalMaterial({
+      color: col(P.wall), roughness: 0.92, clearcoat: 0.04, envMapIntensity: 0.35,
     }));
-    wall.position.set(0, 15.8, -16);
-    this.scene.add(wall);
+    wall.position.set(0, 18.2, -17);
+    wall.receiveShadow = true;
+
+    const skirt = solid(rbox(90, 0.9, 0.5, 0.1), mat0(P.cream), 0, FLOOR_Y + 0.45, -16.8);
+    const dado = solid(rbox(90, 0.3, 0.7, 0.08), mat0(P.wallLow), 0, FLOOR_Y + 4.2, -16.8);
+    this.scene.add(floor, wall, skirt, dado);
   }
 
-  /** Each mode frames its own stage; aspect pulls the camera back on narrow screens. */
-  setCamera(x: number, y: number, z: number, tx: number, ty: number, tz: number): void {
-    this.camera.position.set(x, y, z);
-    this.target.set(tx, ty, tz);
-    this.baseDist = this.camera.position.distanceTo(this.target);
+  /** Point the camera at a mode's set and fit that set inside the viewport. */
+  setShot(shot: Shot): void {
+    this.shot = shot;
+    this.dir.set(shot.dir[0], shot.dir[1], shot.dir[2]).normalize();
+    this.target.set(shot.target[0], shot.target[1], shot.target[2]);
+    this.fit();
+  }
+
+  /** Distance is solved, not guessed. See `shotDistance`. */
+  private fit(): void {
+    const s = this.shot;
+    if (!s) return;
+    const dist = shotDistance(s, this.aspect, this.camera.fov);
+    this.camera.position.copy(this.target).addScaledVector(this.dir, dist);
     this.camera.lookAt(this.target);
+    this.camera.updateProjectionMatrix();
   }
 
   setView(group: Group | null): void {
@@ -136,15 +146,39 @@ export class Stage {
   }
 
   resize(w: number, h: number, dpr: number): void {
-    this.renderer.setPixelRatio(dpr);
+    this.dprWanted = Math.min(1.75, dpr);
+    this.dprNow = Math.min(this.dprNow, this.dprWanted);
+    this.renderer.setPixelRatio(this.dprNow);
     this.renderer.setSize(w, h, false);
-    const aspect = w / Math.max(1, h);
-    this.camera.aspect = aspect;
-    const pull = aspect < 1.5 ? Math.min(1.9, 1.5 / Math.max(0.55, aspect)) : 1;
-    const dir = this.camera.position.clone().sub(this.target).normalize();
-    this.camera.position.copy(this.target).addScaledVector(dir, this.baseDist * pull);
-    this.camera.lookAt(this.target);
-    this.camera.updateProjectionMatrix();
+    this.aspect = w / Math.max(1, h);
+    this.camera.aspect = this.aspect;
+    const r = this.canvas.getBoundingClientRect();
+    this.rect.left = r.left;
+    this.rect.top = r.top;
+    this.rect.width = r.width || w;
+    this.rect.height = r.height || h;
+    this.fit();
+  }
+
+  /**
+   * Adaptive resolution. A sustained drop below 50 fps halves the shortfall out of the
+   * pixel count rather than dropping frames; recovery is slower than the fall, so the
+   * renderer never oscillates between two resolutions.
+   */
+  quality(fps: number): void {
+    if (fps <= 0) return;
+    if (fps < 50 && this.dprNow > 0.85) this.slow++;
+    else if (fps > 58 && this.dprNow < this.dprWanted) this.slow--;
+    else this.slow = 0;
+    if (this.slow >= 6) {
+      this.dprNow = Math.max(0.85, this.dprNow - 0.25);
+      this.slow = 0;
+      this.renderer.setPixelRatio(this.dprNow);
+    } else if (this.slow <= -24) {
+      this.dprNow = Math.min(this.dprWanted, this.dprNow + 0.25);
+      this.slow = 0;
+      this.renderer.setPixelRatio(this.dprNow);
+    }
   }
 
   render(): void {
@@ -153,7 +187,7 @@ export class Stage {
 
   /** Where a screen point lands on a horizontal plane, in world units. */
   groundPoint(x: number, y: number, height = 0, out = new Vector3()): Vector3 | null {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.rect;
     if (r.width === 0 || r.height === 0) return null;
     this.ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(this.ndc, this.camera);
@@ -163,14 +197,18 @@ export class Stage {
 
   /** World point -> CSS pixels, for pinning HUD elements onto objects. */
   project(v: Vector3, out: { x: number; y: number }): { x: number; y: number } {
-    const r = this.canvas.getBoundingClientRect();
     this.scratch.copy(v).project(this.camera);
-    out.x = ((this.scratch.x + 1) / 2) * r.width;
-    out.y = ((1 - this.scratch.y) / 2) * r.height;
+    out.x = ((this.scratch.x + 1) / 2) * this.rect.width;
+    out.y = ((1 - this.scratch.y) / 2) * this.rect.height;
     return out;
   }
 
   dispose(): void {
     this.renderer.dispose();
   }
+}
+
+/** The room's own surfaces are the one place a plain matte material is built inline. */
+function mat0(hex: string): MeshPhysicalMaterial {
+  return new MeshPhysicalMaterial({ color: col(hex), roughness: 0.8, clearcoat: 0.05, envMapIntensity: 0.4 });
 }

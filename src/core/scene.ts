@@ -3,7 +3,8 @@ import type { Save, Store } from './storage';
 import type { HudModel } from '../ui/hud';
 
 export type ModeId = 'line' | 'frontdesk' | 'patchshop';
-export type SceneId = 'hub' | ModeId;
+/** `tutorial` is THE LINE under guidance: same scene class, same view, no scoring. */
+export type SceneId = 'hub' | 'tutorial' | ModeId;
 
 export type Intent =
   | { t: 'POINTER_DOWN'; x: number; y: number; right: boolean }

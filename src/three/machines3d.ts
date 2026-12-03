@@ -3,7 +3,7 @@ import { P } from '../art/palette';
 import { col } from './colors';
 import { cone, cyl, disc, plane, rbox, sph, torus } from './geom';
 import { mat } from './materials';
-import { basePlate, beltTexture, group, solid } from './kit';
+import { basePlate, beltTexture, contactShadow, group, solid } from './kit';
 import type { MachineId } from '../scenes/line/machines';
 
 export type AnimCtx = { t: number; holding: boolean; belt: number; lamp: string; faulty: boolean };
@@ -24,13 +24,16 @@ function buildBelt(): Built {
   top.rotation.x = -Math.PI / 2;
   top.position.y = 0.13;
   top.receiveShadow = true;
-  const frame = solid(rbox(0.98, 0.13, 0.7, 0.06), mat(P.slate900, 'rubber'), 0, 0.065, 0);
+  const frame = solid(rbox(0.98, 0.14, 0.72, 0.06), mat(P.slate900, 'rubber'), 0, 0.07, 0);
+  // Side rails run along the direction of travel, so a belt reads as a belt from above
+  // even when it is standing still.
+  const rails = [-0.35, 0.35].map((z) => solid(rbox(0.99, 0.1, 0.07, 0.03), mat(P.white, 'plastic'), 0, 0.14, z));
   const rollers = [-0.47, 0.47].map((x) => {
-    const r = solid(cyl(0.085, 0.085, 0.72, 16), mat(P.grey, 'metal'), x, 0.11, 0);
+    const r = solid(cyl(0.09, 0.09, 0.74, 16), mat(P.grey, 'metal'), x, 0.12, 0);
     r.rotation.x = Math.PI / 2;
     return r;
   });
-  const g = group(frame, top, ...rollers);
+  const g = group(contactShadow(0.62, 0.004), frame, top, ...rails, ...rollers);
   return {
     group: g,
     update: (c) => {
@@ -219,69 +222,4 @@ const BUILDERS: Record<MachineId, () => Built> = {
 
 export const buildMachine = (id: MachineId): Built => BUILDERS[id]();
 
-/** The mailbox the work arrives from. */
-export function buildInlet(): Built {
-  const post = solid(cyl(0.08, 0.1, 0.5, 14), mat(P.amberDark, 'matte'), 0, 0.3, 0);
-  const box = solid(rbox(0.5, 0.36, 0.62, 0.17), mat(P.amber, 'gloss'), 0, 0.72, 0);
-  const mouth = solid(rbox(0.3, 0.16, 0.06, 0.05), mat(P.ink, 'matte'), 0, 0.7, 0.3);
-  const flag = solid(rbox(0.16, 0.12, 0.03, 0.02), mat(P.red, 'gloss'), 0.3, 0.88, -0.1);
-  const lamp = solid(sph(0.06, 14), mat(P.green, 'gloss', 0.9), 0, 0.95, 0);
-  const g = group(basePlate(), post, box, mouth, flag, lamp);
-  const lampMat = lamp.material as MeshPhysicalMaterial;
-  return {
-    group: g,
-    update: (c) => {
-      flag.rotation.z = c.holding ? -0.9 : 0;
-      lampMat.color.copy(col(c.holding ? P.amber : P.green));
-      lampMat.emissive.copy(lampMat.color);
-      lampMat.emissiveIntensity = 0.7 + Math.sin(c.t * 4) * 0.2;
-    },
-  };
-}
-
-/** The loading dock the finished work leaves by. */
-export function buildOutlet(): Built {
-  const frame = solid(rbox(0.9, 0.9, 0.7, 0.1), mat(P.slate800, 'plastic'), 0, 0.5, 0);
-  const mouth = solid(rbox(0.6, 0.56, 0.12, 0.06), mat(P.ink, 'matte'), 0, 0.46, 0.33);
-  const lights = [-0.22, 0, 0.22].map((x) => solid(sph(0.06, 12), mat(P.green, 'gloss', 0.9), x, 0.92, 0.1));
-  const g = group(basePlate(P.slate800), frame, mouth, ...lights);
-  return {
-    group: g,
-    update: (c) => {
-      for (let i = 0; i < lights.length; i++) {
-        const on = Math.floor(c.t * 3) % 3 === i;
-        (lights[i].material as MeshPhysicalMaterial).emissiveIntensity = on ? 1.2 : 0.15;
-        lights[i].scale.setScalar(on ? 1.2 : 1);
-      }
-    },
-  };
-}
-
-/** A crate in the way. */
-export function buildCrate(): Built {
-  const box = solid(rbox(0.78, 0.7, 0.78, 0.06), mat(P.amberDark, 'matte'), 0, 0.42, 0);
-  const braces = [0, 1].map((i) => {
-    const b = solid(rbox(0.9, 0.09, 0.06, 0.02), mat(P.cream, 'matte'), 0, 0.42, 0.4);
-    b.rotation.z = i === 0 ? 0.72 : -0.72;
-    return b;
-  });
-  const lid = solid(rbox(0.84, 0.08, 0.84, 0.03), mat(P.cream, 'matte'), 0, 0.78, 0);
-  return { group: group(box, ...braces, lid), update: () => undefined };
-}
-
-/** The floating exclamation over a glitched machine. */
-export function buildFaultMark(): Built {
-  const ball = solid(sph(0.17, 18), mat(P.violet, 'gloss', 0.5), 0, 0, 0);
-  const bar = solid(rbox(0.06, 0.14, 0.06, 0.02), mat(P.white, 'gloss'), 0, 0.03, 0.14);
-  const dot = solid(sph(0.035, 10), mat(P.white, 'gloss'), 0, -0.08, 0.15);
-  const g = group(ball, bar, dot);
-  return {
-    group: g,
-    update: (c) => {
-      g.position.y = 1.35 + Math.sin(c.t * 4) * 0.08;
-      g.rotation.y = Math.sin(c.t * 2) * 0.5;
-      const flash = 0.4 + 0.6 * (Math.sin(c.t * 12) > 0 ? 1 : 0.3);
-      (ball.material as MeshPhysicalMaterial).emissiveIntensity = flash;
-    },
-  };
-}
+export { buildCrate, buildFaultMark, buildInlet, buildOutlet } from './fixtures';
