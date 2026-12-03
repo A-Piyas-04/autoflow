@@ -1,0 +1,8 @@
+---
+description: Guard the dependency budget
+globs: package.json,vite.config.ts
+alwaysApply: false
+---
+- `dependencies` must stay empty. If a task seems to need a library, implement the ~30
+  lines yourself (rng, easing, pooling, audio envelopes) or ask first.
+- Shipped bundle must stay under 120 KB gzipped. Report the size after any build change.

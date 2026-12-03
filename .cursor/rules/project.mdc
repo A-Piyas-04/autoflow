@@ -1,0 +1,18 @@
+---
+description: AUTOFLOW project ground rules
+alwaysApply: true
+---
+- AUTOFLOW is a zero-dependency TypeScript + Vite + Canvas2D browser arcade game.
+- AUTOFLOW_BUILD_SPEC.md is the source of truth. Read it before planning. If a request
+  contradicts it, say so and ask.
+- Never add a runtime dependency. No Phaser, PixiJS, three.js, React, Vue, Svelte,
+  Tailwind, Redux, lodash, howler, GSAP. Dev deps are limited to typescript, vite,
+  vitest, @types/node.
+- Never add image, audio, video or font files. All art is Canvas2D paths; all sound is
+  synthesised with the Web Audio API.
+- TypeScript strict. No `any`, no non-null `!` assertions, no `as unknown as`.
+- Simulation never touches canvas APIs; rendering never mutates state.
+- Keep files under ~250 lines and functions under ~40. Prefer data tables to switch
+  statements.
+- This game has no story, no dialogue, no cutscenes, no tutorial screens and no
+  narrative characters. Do not add them.
