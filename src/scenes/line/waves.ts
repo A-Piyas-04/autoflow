@@ -17,22 +17,29 @@ export type WaveConfig = {
 const TICKS = [600, 560, 520, 480, 450, 420, 390, 360, 330, 300];
 const SPAWNS = [6, 5, 5, 4, 4, 4, 3, 3, 3, 3];
 
-/** Tray grants are additive and persist for the run; machines are never taken away. */
+/**
+ * Tray grants are additive and persist for the run; machines are never taken away.
+ *
+ * Deviation from spec 4.6, deliberate: the spec grants the first Gates at wave 4, one wave
+ * after Inquiries start mixing into the traffic, and never grants a third. A single line
+ * cannot stamp two different chains, so between waves 3 and 4 every second parcel is a
+ * forced strike, and from wave 7 four chains need four splits. Each Gate therefore lands
+ * on the wave that creates the kind it has to sort.
+ */
 export const TRAY_GRANTS: Readonly<Record<number, Partial<Record<MachineId, number>>>> = {
   1: { agent: 4 },
   2: { cabinet: 3, dispatcher: 2 },
-  3: { library: 2 },
-  4: { gate: 2 },
-  5: { clock: 2 },
-  7: { desk: 2 },
-  9: { bin: 2 },
+  3: { library: 2, gate: 2 },
+  5: { clock: 2, gate: 1 },
+  7: { desk: 2, gate: 1 },
+  9: { bin: 2, gate: 1 },
 };
 
 /** Second banner line, e.g. "NEW . GATE". */
 export const UNLOCK_LABEL: Readonly<Record<number, string>> = {
   2: 'NEW · CABINET + DISPATCH',
-  3: 'NEW · INQUIRY + LIBRARY',
-  4: 'NEW · GATE',
+  3: 'NEW · INQUIRY + LIBRARY + GATE',
+  4: 'THINGS START BREAKING',
   5: 'NEW · BOOKING + CLOCK',
   6: 'CRATES IN THE WAY',
   7: 'NEW · COMPLAINT + DESK',

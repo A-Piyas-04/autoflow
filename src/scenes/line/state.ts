@@ -1,7 +1,8 @@
+import { LAYOUT } from '../../art/palette';
 import { Rng } from '../../core/rng';
 import { newBanner, showBanner } from '../../ui/banner';
 import type { BannerState, Tip } from '../../ui/banner';
-import { CELLS, INLET, OUTLET, makeGrid } from './grid';
+import { CELLS, INLET, OUTLET, idx, makeGrid } from './grid';
 import type { LineState } from './grid';
 import { TRAY_ORDER } from './machines';
 import type { MachineId } from './machines';
@@ -14,7 +15,7 @@ import type { SpawnState } from './spawner';
 import { TRAY_GRANTS, waveConfig } from './waves';
 import type { WaveConfig } from './waves';
 
-export type Particle = { x: number; y: number; vx: number; vy: number; at: number; ttl: number; colour: string };
+export type Particle = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; ttl: number; colour: string };
 
 const FX_POOL = 48;
 
@@ -50,7 +51,7 @@ export type LineRun = {
 
 function pool(): Particle[] {
   const out: Particle[] = [];
-  for (let i = 0; i < FX_POOL; i++) out.push({ x: 0, y: 0, vx: 0, vy: 0, at: 0, ttl: 0, colour: '' });
+  for (let i = 0; i < FX_POOL; i++) out.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, at: 0, ttl: 0, colour: '' });
   return out;
 }
 
@@ -84,11 +85,25 @@ export function newRun(seed: number): LineRun {
     chromeDirty: true,
     newBest: false,
   };
+  layStartingBelts(run);
   grantTray(run, 1);
   refill(run.sp, cfg, run.rng);
   showBanner(run.banner, 'WAVE 1', 'DROP AN AGENT ON THE LINE');
   schedule(run.glitch, cfg, run.rng, 0);
   return run;
+}
+
+/**
+ * The line exists before the player does: belts are unlimited, so wave 1 asks exactly one
+ * thing of a new player - drop an Agent on it. Everything after that is their routing.
+ */
+function layStartingBelts(run: LineRun): void {
+  for (let col = 1; col < LAYOUT.cols - 1; col++) {
+    const cell = run.grid.cells[idx(col, 2)];
+    cell.kind = 'machine';
+    cell.machine = 'belt';
+    cell.dir = 0;
+  }
 }
 
 export function grantTray(run: LineRun, wave: number): void {
@@ -115,18 +130,21 @@ export function addCrates(run: LineRun, target: number): void {
   }
 }
 
-export function burst(run: LineRun, x: number, y: number, colour: string, n: number): void {
+/** A burst of confetti blocks at a board position, in world units. */
+export function burst(run: LineRun, x: number, z: number, colour: string, n: number): void {
   for (let i = 0; i < n; i++) {
     const p = run.fx[run.fxNext];
     run.fxNext = (run.fxNext + 1) % run.fx.length;
     const a = run.rng.range(0, Math.PI * 2);
-    const sp = run.rng.range(0.04, 0.12);
+    const sp = run.rng.range(0.0006, 0.0018);
     p.x = x;
-    p.y = y;
+    p.z = z;
+    p.y = 0;
     p.vx = Math.cos(a) * sp;
-    p.vy = Math.sin(a) * sp - 0.08;
+    p.vz = Math.sin(a) * sp;
+    p.vy = run.rng.range(0.0016, 0.0032);
     p.at = run.clockMs;
-    p.ttl = 480;
+    p.ttl = 620;
     p.colour = colour;
   }
 }

@@ -17,21 +17,20 @@ export const ROWS = LAYOUT.rows;
 export const CELLS = COLS * ROWS;
 export const INLET = 2 * COLS;
 export const OUTLET = 2 * COLS + (COLS - 1);
-export const GRID_X = (LAYOUT.width - COLS * LAYOUT.cell) / 2;
-export const GRID_Y = LAYOUT.statusH + (LAYOUT.height - LAYOUT.statusH - LAYOUT.trayH - ROWS * LAYOUT.cell) / 2;
-
 export const idx = (col: number, row: number): number => row * COLS + col;
 export const colOf = (i: number): number => i % COLS;
 export const rowOf = (i: number): number => (i - (i % COLS)) / COLS;
-export const cellX = (i: number): number => GRID_X + colOf(i) * LAYOUT.cell;
-export const cellY = (i: number): number => GRID_Y + rowOf(i) * LAYOUT.cell;
-export const cellCX = (i: number): number => cellX(i) + LAYOUT.cell / 2;
-export const cellCY = (i: number): number => cellY(i) + LAYOUT.cell / 2;
 
-export function cellAt(x: number, y: number): number {
-  const c = Math.floor((x - GRID_X) / LAYOUT.cell);
-  const r = Math.floor((y - GRID_Y) / LAYOUT.cell);
+/** The board lives in world units, one cell to the unit, centred on the origin. */
+export const WX = (i: number): number => colOf(i) - (COLS - 1) / 2;
+export const WZ = (i: number): number => rowOf(i) - (ROWS - 1) / 2;
+
+/** Which cell a point on the board plane falls in, or -1 for off the board. */
+export function cellAtWorld(wx: number, wz: number): number {
+  const c = Math.round(wx + (COLS - 1) / 2);
+  const r = Math.round(wz + (ROWS - 1) / 2);
   if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return -1;
+  if (Math.abs(wx - (c - (COLS - 1) / 2)) > 0.5 || Math.abs(wz - (r - (ROWS - 1) / 2)) > 0.5) return -1;
   return idx(c, r);
 }
 

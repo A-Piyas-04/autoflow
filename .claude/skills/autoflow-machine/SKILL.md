@@ -11,9 +11,12 @@ A machine is a **data row plus a draw function**. Never a new switch branch.
    `{ id, label, term, holdTicks, stamp, outputs, accepts, trayDefault, glitchable }`.
 2. Implement behaviour as a small pure function on that row if it needs more than
    hold-and-stamp (Gate: colour split. Bin: destroy. Dispatcher: resolve).
-3. Add `drawXxx(ctx, x, y, size, state)` to `src/art/machines.ts`. Palette tokens only,
-   about 40 lines, states limited to idle / holding / glitched.
-4. Register the tray glyph and the first-encounter tooltip (max 9 words) in `src/data/terms.ts`.
+3. Add `buildXxx(): Built` to `src/three/machines3d.ts` and register it in `BUILDERS`.
+   Parametric geometry from `three/geom.ts`, cached materials from `three/materials.ts`,
+   palette tokens only, about 35 lines. It returns `{ group, update(ctx) }`; `update`
+   animates idle / holding / faulty and allocates nothing.
+4. Add its HUD icon to `MACHINE_ICON` in `src/ui/hud.ts`, and the first-encounter tooltip
+   (max 9 words) in `src/data/terms.ts`.
 5. Add the machine to the wave table if it unlocks mid-run.
 6. Add tests: routing through it, stamping, blocking while occupied, and its glitch fault
    plus fix.
@@ -22,5 +25,5 @@ A machine is a **data row plus a draw function**. Never a new switch branch.
 - One cell, one machine. Input from any side, output to the facing side (Gate excepted).
 - An occupied machine blocks; a blocked parcel waits and is never destroyed or duplicated.
 - Stamps are applied in order; an out-of-order or extra stamp is a strike, not a silent fail.
-- Rotation changes only the output facing, never behaviour.
+- Rotation changes only the output facing, never behaviour. Model the machine facing `+z`.
 - Removing a machine refunds it to the tray.

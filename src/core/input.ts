@@ -10,6 +10,7 @@ const KEY_INTENTS: Record<string, Intent> = {
   ' ': { t: 'RESTART' },
   escape: { t: 'BACK' },
   m: { t: 'MUTE' },
+  w: { t: 'ACTION' },
 };
 
 /**

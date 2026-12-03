@@ -15,11 +15,14 @@ description: Implement or change AUTOFLOW's fixed-tick game loop, scene switchin
 ## Rules
 - `update` is pure with respect to the canvas: no ctx, no DOM, no Date.now(), no
   Math.random() (use `rng.ts`).
-- `render` reads state and the interpolation alpha. It mutates nothing.
+- `render(alpha)` reads state and the interpolation alpha and mutates only the view's
+  Three objects. The simulation never imports `three` and never touches the DOM.
 - Player input applies immediately to state, outside the tick.
-- Scenes implement `{ enter(), exit(), update(state), render(ctx, state, alpha), onInput(intent) }`.
+- Scenes implement `{ tickMs, pickY, enter(), exit(), update(), render(alpha), hud(), onInput(intent) }`.
+- Pointer intents carry **world coordinates** on the scene's `pickY` plane, not pixels;
+  `main.ts` raycasts before the intent is emitted.
 - Input handlers translate raw events into named intents (`PLACE`, `ROTATE`, `REMOVE`,
-  `FIX`, `SELECT_TRAY`, `RESTART`, `BACK`). Scenes never read raw events.
+  `FIX`, `SELECT_TRAY`, `ACTION`, `RESTART`, `BACK`). Scenes never read raw events.
 - On `visibilitychange` to hidden: stop ticking, zero the accumulator. On return: 3-2-1
   count-in, then resume.
 

@@ -1,6 +1,6 @@
-import type { Ctx } from '../art/shapes';
 import type { Audio } from './audio';
 import type { Save, Store } from './storage';
+import type { HudModel } from '../ui/hud';
 
 export type ModeId = 'line' | 'frontdesk' | 'patchshop';
 export type SceneId = 'hub' | ModeId;
@@ -13,6 +13,7 @@ export type Intent =
   | { t: 'ROTATE' }
   | { t: 'CYCLE' }
   | { t: 'REMOVE' }
+  | { t: 'ACTION' }
   | { t: 'RESTART' }
   | { t: 'BACK' }
   | { t: 'MUTE' };
@@ -31,9 +32,14 @@ export interface SceneCtx {
 export interface Scene {
   /** Milliseconds per simulation tick. A scene may change this between ticks. */
   tickMs: number;
+  /** Height of the plane that pointer coordinates are projected onto, in world units. */
+  readonly pickY: number;
   enter(): void;
   exit(): void;
   update(): void;
-  render(ctx: Ctx, alpha: number): void;
+  /** Pushes state into the scene's view. Mutates no simulation state. */
+  render(alpha: number): void;
+  /** The model the DOM heads-up display reads. Mutated in place, never reallocated. */
+  hud(): HudModel;
   onInput(i: Intent): void;
 }

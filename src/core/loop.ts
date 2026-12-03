@@ -1,4 +1,3 @@
-import type { Ctx } from '../art/shapes';
 import type { Scene } from './scene';
 
 const DT_CLAMP = 100;
@@ -20,10 +19,8 @@ export class Loop {
   private fpsAt = 0;
 
   constructor(
-    private readonly ctx: Ctx,
     private readonly getScene: () => Scene,
-    private readonly beginFrame: (ctx: Ctx) => void,
-    private readonly overlay: (ctx: Ctx, countInSeconds: number, fps: number) => void,
+    private readonly onFrame: (alpha: number, countInSeconds: number, fps: number) => void,
   ) {}
 
   start(now: number): void {
@@ -80,9 +77,8 @@ export class Loop {
       if (steps === MAX_CATCHUP) this.acc = 0;
     }
 
-    this.beginFrame(this.ctx);
-    scene.render(this.ctx, this.countIn > 0 ? 0 : this.acc / scene.tickMs);
-    this.overlay(this.ctx, this.countIn > 0 ? Math.ceil(this.countIn / 1000) : 0, this.fps);
-    this.ctx.restore();
+    const alpha = this.countIn > 0 ? 0 : this.acc / scene.tickMs;
+    scene.render(alpha);
+    this.onFrame(alpha, this.countIn > 0 ? Math.ceil(this.countIn / 1000) : 0, this.fps);
   }
 }
