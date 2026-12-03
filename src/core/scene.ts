@@ -1,0 +1,39 @@
+import type { Ctx } from '../art/shapes';
+import type { Audio } from './audio';
+import type { Save, Store } from './storage';
+
+export type ModeId = 'line' | 'frontdesk' | 'patchshop';
+export type SceneId = 'hub' | ModeId;
+
+export type Intent =
+  | { t: 'POINTER_DOWN'; x: number; y: number; right: boolean }
+  | { t: 'POINTER_MOVE'; x: number; y: number; down: boolean }
+  | { t: 'POINTER_UP'; x: number; y: number }
+  | { t: 'SELECT_TRAY'; slot: number }
+  | { t: 'ROTATE' }
+  | { t: 'CYCLE' }
+  | { t: 'REMOVE' }
+  | { t: 'RESTART' }
+  | { t: 'BACK' }
+  | { t: 'MUTE' };
+
+/** Everything a scene is allowed to reach outside itself. Passed explicitly. */
+export interface SceneCtx {
+  readonly audio: Audio;
+  readonly store: Store;
+  readonly save: Save;
+  goto(id: SceneId): void;
+  openGlossary(): void;
+  /** True when motion must be reduced (toggle or prefers-reduced-motion). */
+  reducedMotion(): boolean;
+}
+
+export interface Scene {
+  /** Milliseconds per simulation tick. A scene may change this between ticks. */
+  tickMs: number;
+  enter(): void;
+  exit(): void;
+  update(): void;
+  render(ctx: Ctx, alpha: number): void;
+  onInput(i: Intent): void;
+}
