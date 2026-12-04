@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Audio } from '../src/core/audio';
 import { Store } from '../src/core/storage';
 import type { SceneCtx, SceneId } from '../src/core/scene';
@@ -57,4 +58,11 @@ export function stubDocument(): void {
     createElementNS: () => ({ width: 0, height: 0, style: {}, getContext: () => make2d() }),
   };
   Object.defineProperty(globalThis, 'document', { value: doc, writable: true, configurable: true });
+}
+
+/** Loads the real Blender model file from disk, as the browser does at startup. */
+export async function loadTestModels(): Promise<void> {
+  const { loadModels } = await import('../src/three/models');
+  const buf = readFileSync(new URL('../public/models/autoflow.glb', import.meta.url));
+  await loadModels(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }

@@ -1,9 +1,10 @@
 import { Group, Mesh, MeshPhysicalMaterial } from 'three';
 import { P } from '../art/palette';
 import { col } from './colors';
-import { cone, cyl, disc, plane, rbox, sph, torus } from './geom';
+import { cyl, plane, rbox } from './geom';
 import { mat } from './materials';
-import { basePlate, beltTexture, contactShadow, group, solid } from './kit';
+import { beltTexture, contactShadow, group, solid } from './kit';
+import { staged } from './models';
 import type { MachineId } from '../scenes/line/machines';
 
 export type AnimCtx = { t: number; holding: boolean; belt: number; lamp: string; faulty: boolean };
@@ -44,166 +45,140 @@ function buildBelt(): Built {
   };
 }
 
+/** The robot that reads: eyes blink and the magnifier sweeps while it holds a message. */
 function buildAgent(): Built {
-  const body = solid(rbox(0.6, 0.46, 0.5, 0.17), mat(P.blue, 'gloss'), 0, 0.35, 0);
-  const visor = solid(rbox(0.46, 0.3, 0.1, 0.12), mat(P.ink, 'gloss'), 0, 0.37, 0.24);
-  const eye = solid(sph(0.1, 20), mat(P.white, 'gloss'), 0, 0.37, 0.3);
-  const pupil = solid(sph(0.055, 16), mat(P.ink, 'gloss'), 0, 0.37, 0.36);
-  const spark = solid(sph(0.055, 14), mat(P.amber, 'gloss', 0.5), 0, 0.66, 0);
-  const stalk = solid(cyl(0.02, 0.02, 0.14, 8), mat(P.grey, 'metal'), 0, 0.59, 0);
-  const g = group(basePlate(), body, visor, eye, pupil, stalk, spark);
+  const m = staged('agent');
+  const eyes = [m.part('eyeL'), m.part('eyeR')];
+  const head = m.part('head');
+  const lens = m.part('lens');
+  const spark = m.part('spark');
+  const headY = head.position.y;
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
       const blink = c.holding ? 0.35 + 0.65 * Math.abs(Math.sin(c.t * 5)) : 1;
-      eye.scale.y = blink;
-      pupil.scale.y = blink;
-      spark.scale.setScalar(c.holding ? 1.25 + Math.sin(c.t * 9) * 0.2 : 1);
-      body.position.y = 0.35 + (c.holding ? Math.sin(c.t * 7) * 0.012 : 0);
+      for (const e of eyes) e.scale.y = blink;
+      head.position.y = headY + (c.holding ? Math.sin(c.t * 7) * 0.015 : 0);
+      head.rotation.y = c.holding ? Math.sin(c.t * 3) * 0.12 : 0;
+      lens.rotation.z = c.holding ? Math.sin(c.t * 6) * 0.25 : 0;
+      spark.scale.setScalar(c.holding ? 1.3 + Math.sin(c.t * 9) * 0.2 : 1);
     },
   };
 }
 
+/** The filing cabinet (CRM): both drawers slide out while it files a record. */
 function buildCabinet(): Built {
-  const shell = solid(rbox(0.66, 0.56, 0.6, 0.08), mat(P.cream, 'plastic'), 0, 0.4, 0);
-  const drawers = [0, 1].map((i) => {
-    const d = group(
-      solid(rbox(0.58, 0.2, 0.08, 0.04), mat(P.teal, 'gloss'), 0, 0, 0.3),
-      solid(cyl(0.025, 0.025, 0.18, 10), mat(P.white, 'metal'), 0, 0, 0.35),
-    );
-    const handle = d.children[1];
-    handle.rotation.z = Math.PI / 2;
-    d.position.y = 0.27 + i * 0.25;
-    return d;
-  });
-  const g = group(basePlate(), shell, ...drawers);
+  const m = staged('cabinet');
+  const drawers = [m.part('drawer0'), m.part('drawer1')];
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
-      const open = c.holding ? 0.16 : 0;
-      drawers[0].position.z = open;
-      drawers[1].position.z = open * 0.45;
+      drawers[0].position.z = c.holding ? 0.18 : 0;
+      drawers[1].position.z = c.holding ? 0.08 + Math.abs(Math.sin(c.t * 4)) * 0.04 : 0;
     },
   };
 }
 
+/** The sorting switch: the lamp and the right-hand arrow wear the colour it lets through. */
 function buildGate(): Built {
-  const wedge = solid(cone(0.34, 0.46, 4), mat(P.slate700, 'gloss'), 0, 0.33, 0);
-  wedge.rotation.y = Math.PI / 4;
-  const lamp = solid(sph(0.13, 18), mat(P.amber, 'gloss', 0.65), 0, 0.64, 0);
-  const collar = solid(torus(0.14, 0.03, 18), mat(P.white, 'plastic'), 0, 0.6, 0);
-  collar.rotation.x = Math.PI / 2;
-  const g = group(basePlate(), wedge, collar, lamp);
-  const lampMat = (lamp.material as MeshPhysicalMaterial);
+  const m = staged('gate');
+  const lampMat = m.own('lamp', 'arrowMatch');
+  const flipper = m.part('flipper');
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
       lampMat.color.copy(col(c.lamp));
-      lampMat.emissive.copy(col(c.lamp));
+      lampMat.emissive.copy(lampMat.color);
       lampMat.emissiveIntensity = 0.45 + (c.holding ? 0.5 : 0.15) * (0.6 + 0.4 * Math.sin(c.t * 6));
-      wedge.rotation.y = Math.PI / 4 + (c.holding ? Math.sin(c.t * 8) * 0.08 : 0);
+      flipper.rotation.y = c.holding ? Math.sin(c.t * 8) * 0.6 : 0;
     },
   };
 }
 
+/** The bookshelf (retrieval): books pop up in turn while it looks something up. */
 function buildLibrary(): Built {
-  const shell = solid(rbox(0.68, 0.54, 0.46, 0.06), mat(P.violet, 'plastic'), 0, 0.39, 0);
-  const shelf = solid(rbox(0.6, 0.04, 0.4, 0.02), mat(P.cream, 'matte'), 0, 0.3, 0.02);
-  const hues = [P.red, P.amber, P.green];
-  const books = hues.map((h, i) =>
-    solid(rbox(0.12, 0.36, 0.26, 0.03), mat(h, 'gloss'), -0.19 + i * 0.19, 0.5, 0.04));
-  const g = group(basePlate(), shell, shelf, ...books);
+  const m = staged('library');
+  const books = [m.part('book0'), m.part('book1'), m.part('book2')];
+  const baseY = books.map((b) => b.position.y);
+  const lens = m.part('lens');
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
       for (let i = 0; i < books.length; i++) {
         const lit = c.holding && Math.floor(c.t * 4) % 3 === i;
-        books[i].position.y = 0.5 + (lit ? 0.1 : 0);
-        (books[i].material as MeshPhysicalMaterial).emissiveIntensity = lit ? 0.4 : 0;
+        books[i].position.y = baseY[i] + (lit ? 0.08 : 0);
       }
+      lens.rotation.y = c.holding ? Math.sin(c.t * 5) * 0.4 : 0;
     },
   };
 }
 
+/** The alarm clock (scheduler): the hand races and the bells ring while it waits. */
 function buildClock(): Built {
-  const case_ = solid(cyl(0.3, 0.3, 0.14, 30), mat(P.pink, 'gloss'), 0, 0.42, 0);
-  case_.rotation.x = Math.PI / 2.6;
-  const face = solid(disc(0.25, 30), mat(P.cream, 'gloss'), 0, 0.47, 0.085);
-  face.rotation.x = -Math.PI / 2 + Math.PI / 2.6;
-  const hand = solid(rbox(0.035, 0.2, 0.02, 0.012), mat(P.ink, 'plastic'), 0, 0.1, 0);
-  const pivot = group(hand);
-  pivot.position.copy(face.position);
-  pivot.rotation.copy(face.rotation);
-  pivot.rotateX(Math.PI / 2);
-  const bells = [-0.22, 0.22].map((x) => solid(sph(0.09, 16), mat(P.white, 'metal'), x, 0.66, -0.04));
-  const feet = [-0.18, 0.18].map((x) => solid(cyl(0.05, 0.06, 0.12, 12), mat(P.grey, 'metal'), x, 0.14, 0.08));
-  const g = group(basePlate(), ...feet, case_, face, pivot, ...bells);
+  const m = staged('clock');
+  const hand = m.part('hand');
+  const bells = [m.part('bellL'), m.part('bellR')];
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
-      pivot.children[0].position.set(0, 0.1, 0);
-      pivot.rotation.z = -c.t * (c.holding ? 3.4 : 1.1);
-      for (const b of bells) b.position.y = 0.66 + (c.holding ? Math.abs(Math.sin(c.t * 14)) * 0.02 : 0);
+      hand.rotation.z = -c.t * (c.holding ? 3.4 : 0.6);
+      const ring = c.holding ? Math.sin(c.t * 40) * 0.18 : 0;
+      bells[0].rotation.z = ring;
+      bells[1].rotation.z = -ring;
     },
   };
 }
 
+/** The review desk (human in the loop): the rubber stamp thumps down on the page. */
 function buildDesk(): Built {
-  const top = solid(rbox(0.8, 0.08, 0.52, 0.03), mat(P.amberDark, 'plastic'), 0, 0.44, 0);
-  const legs = [-0.32, 0.32].map((x) => solid(rbox(0.07, 0.4, 0.44, 0.03), mat(P.cream, 'matte'), x, 0.24, 0));
-  const papers = solid(rbox(0.26, 0.03, 0.2, 0.01), mat(P.white, 'matte'), -0.16, 0.49, 0.06);
-  const arm = solid(cyl(0.022, 0.022, 0.34, 10), mat(P.grey, 'metal'), 0.24, 0.62, -0.08);
-  arm.rotation.z = 0.5;
-  const shade = solid(cone(0.13, 0.16, 18), mat(P.green, 'gloss'), 0.16, 0.77, -0.08);
-  shade.rotation.z = Math.PI + 0.35;
-  const bulb = solid(sph(0.055, 14), mat(P.amber, 'gloss', 0.9), 0.17, 0.71, -0.08);
-  const g = group(basePlate(), ...legs, top, papers, arm, shade, bulb);
-  const bulbMat = bulb.material as MeshPhysicalMaterial;
+  const m = staged('desk');
+  const stamp = m.part('stamp');
+  const inked = m.part('inked');
+  const screen = m.own('screen');
+  const stampY = stamp.position.y;
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
-      bulbMat.emissiveIntensity = c.holding ? 1.1 + Math.sin(c.t * 10) * 0.25 : 0.25;
-      papers.rotation.y = c.holding ? Math.sin(c.t * 6) * 0.25 : 0;
+      stamp.position.y = stampY + (c.holding ? Math.abs(Math.sin(c.t * 5)) * 0.12 : 0.04);
+      inked.visible = c.holding;
+      screen.emissiveIntensity = c.holding ? 0.7 + Math.sin(c.t * 8) * 0.2 : 0.4;
     },
   };
 }
 
+/** The launch pad (API call): the paper plane takes off with every message sent. */
 function buildDispatcher(): Built {
-  const mast = solid(cyl(0.07, 0.1, 0.4, 14), mat(P.grey, 'metal'), 0, 0.3, 0);
-  const dish = solid(cyl(0.34, 0.1, 0.12, 26, true), mat(P.white, 'gloss'), 0, 0.58, 0.02);
-  dish.rotation.x = -0.75;
-  const feed = solid(sph(0.06, 14), mat(P.red, 'gloss', 0.5), 0, 0.72, 0.16);
-  const ring = solid(torus(0.3, 0.025, 24), mat(P.amber, 'gloss', 0.8), 0, 0.6, 0.04);
-  ring.rotation.x = -0.75;
-  ring.castShadow = false;
-  const ringMat = ring.material as MeshPhysicalMaterial;
-  ringMat.transparent = true;
-  const g = group(basePlate(P.slate800), mast, dish, feed, ring);
+  const m = staged('dispatcher');
+  const plane = m.part('plane');
+  const beacon = m.own('beacon');
+  const dots = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => m.own(`dot${i}`));
+  const py = plane.position.y;
+  const pz = plane.position.z;
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
-      const k = (c.t * 1.6) % 1;
-      ring.scale.setScalar(0.6 + k * 1.1);
-      ringMat.opacity = 1 - k;
-      dish.rotation.y = Math.sin(c.t * 0.9) * 0.25;
+      const k = c.holding ? (c.t * 1.5) % 1 : 0;
+      plane.position.y = py + k * 0.9 + (c.holding ? 0 : Math.sin(c.t * 2) * 0.015);
+      plane.position.z = pz - k * 0.5;
+      plane.rotation.x = k * 0.5;
+      plane.visible = k < 0.9;
+      beacon.emissiveIntensity = Math.sin(c.t * 6) > 0 ? 0.9 : 0.2;
+      const lit = Math.floor(c.t * (c.holding ? 16 : 4)) % 8;
+      for (let i = 0; i < dots.length; i++) dots[i].emissiveIntensity = i === lit ? 1.2 : 0.2;
     },
   };
 }
 
+/** The bin (discard): the lid flips open to swallow junk. */
 function buildBin(): Built {
-  const body = solid(cyl(0.3, 0.22, 0.5, 22, true), mat(P.slate700, 'plastic'), 0, 0.33, 0);
-  const rim = solid(torus(0.3, 0.035, 24), mat(P.teal, 'gloss'), 0, 0.57, 0);
-  rim.rotation.x = Math.PI / 2;
-  const inner = solid(disc(0.26, 22), mat(P.ink, 'matte'), 0, 0.2, 0);
-  inner.rotation.x = -Math.PI / 2;
-  const pedal = solid(rbox(0.22, 0.06, 0.12, 0.03), mat(P.red, 'gloss'), 0, 0.12, 0.3);
-  const g = group(basePlate(P.slate800), body, inner, rim, pedal);
+  const m = staged('bin');
+  const lid = m.part('lid');
+  const pedal = m.part('pedal');
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
-      rim.position.y = 0.57 + (c.holding ? 0.06 : 0);
-      rim.rotation.z = c.holding ? 0.18 : 0;
-      pedal.position.y = 0.12 - (c.holding ? 0.02 : 0);
+      lid.rotation.x = c.holding ? -0.9 : 0;
+      pedal.rotation.x = c.holding ? 0.2 : 0;
     },
   };
 }

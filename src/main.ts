@@ -19,6 +19,7 @@ import { FrontDeskScene } from './scenes/frontdesk/scene';
 import { PatchShopScene } from './scenes/patchshop/scene';
 import { WX, WZ } from './scenes/line/grid';
 import { Vector3 } from 'three';
+import { MODEL_URL, loadModels } from './three/models';
 
 function must<T>(v: T | null | undefined, what: string): T {
   if (v === null || v === undefined) throw new Error('AUTOFLOW: missing ' + what);
@@ -74,6 +75,15 @@ const app: SceneCtx = {
   openGlossary: () => glossary.open(),
   reducedMotion: () => store.data.options.reducedMotion || motionQuery.matches,
 };
+
+try {
+  const res = await fetch(MODEL_URL);
+  if (!res.ok) throw new Error(`${MODEL_URL}: HTTP ${res.status}`);
+  await loadModels(await res.arrayBuffer());
+} catch (err) {
+  uiHost.textContent = 'AUTOFLOW could not load its models. Reload the page to try again.';
+  throw err;
+}
 
 const seed = (): number => (Date.now() ^ (performance.now() * 1000)) >>> 0;
 const lineView = new LineView3D();

@@ -11,6 +11,7 @@ import { flat, group, solid } from './kit';
 import { buildFocusMark, buildLineSet, buildTable, buildTile } from './lineset';
 import { parcelLabel } from './label';
 import { mat } from './materials';
+import { model } from './models';
 import { buildCrate, buildFaultMark, buildInlet, buildMachine, buildOutlet } from './machines3d';
 import type { AnimCtx, Built } from './machines3d';
 
@@ -21,18 +22,19 @@ const FACE: readonly number[] = [Math.PI / 2, 0, -Math.PI / 2, Math.PI];
 
 type Slot = { host: Group; built: Built | null; key: string };
 type ParcelView = {
-  host: Group; body: Mesh; label: Mesh;
+  host: Group; body: Group; label: Mesh;
   labelMat: MeshPhysicalMaterial; bodyMat: MeshPhysicalMaterial; map: Texture | null;
 };
 
+/** A message is an envelope tinted by its kind, with its to-do sticker on top. */
 function makeParcelView(): ParcelView {
-  const bodyMat = mat(P.amber, 'gloss').clone();
-  const body = solid(rbox(0.62, 0.26, 0.72, 0.07), bodyMat, 0, 0, 0);
+  const env = model('parcel');
+  const bodyMat = env.own('body');
   const labelMat = new MeshPhysicalMaterial({ transparent: true, roughness: 0.35, clearcoat: 0.6, depthWrite: false });
   const label = new Mesh(plane(0.5, 0.56), labelMat);
   label.rotation.x = -Math.PI / 2;
-  label.position.y = 0.135;
-  return { host: group(body, label), body, label, labelMat, bodyMat, map: null };
+  label.position.y = 0.11;
+  return { host: group(env.group, label), body: env.group, label, labelMat, bodyMat, map: null };
 }
 
 /** The board, its machines, its parcels and its sparks: everything the player looks at. */

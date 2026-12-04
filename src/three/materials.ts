@@ -3,7 +3,8 @@ import { col } from './colors';
 
 const cache = new Map<string, MeshPhysicalMaterial>();
 
-type Finish = 'plastic' | 'gloss' | 'matte' | 'rubber' | 'glass' | 'metal';
+export const FINISHES = ['plastic', 'gloss', 'matte', 'rubber', 'glass', 'metal'] as const;
+export type Finish = (typeof FINISHES)[number];
 
 const FINISH: Record<Finish, { roughness: number; clearcoat: number; metalness: number; transmission: number }> = {
   plastic: { roughness: 0.42, clearcoat: 0.7, metalness: 0, transmission: 0 },

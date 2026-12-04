@@ -1,9 +1,10 @@
 import { MeshPhysicalMaterial } from 'three';
 import { P } from '../art/palette';
 import { col } from './colors';
-import { cyl, rbox, sph } from './geom';
+import { rbox, sph } from './geom';
 import { mat } from './materials';
-import { basePlate, contactShadow, group, solid } from './kit';
+import { group, solid } from './kit';
+import { staged } from './models';
 import type { Built } from './machines3d';
 
 /**
@@ -11,19 +12,18 @@ import type { Built } from './machines3d';
  * the mark that floats over a broken machine. Not machines, so not in the builder table.
  */
 
-/** The mailbox the work arrives from. */
+/** The mailbox the work arrives from: the flag pops up and a letter peeks out. */
 export function buildInlet(): Built {
-  const post = solid(cyl(0.08, 0.1, 0.5, 14), mat(P.amberDark, 'matte'), 0, 0.3, 0);
-  const box = solid(rbox(0.5, 0.36, 0.62, 0.17), mat(P.amber, 'gloss'), 0, 0.72, 0);
-  const mouth = solid(rbox(0.3, 0.16, 0.06, 0.05), mat(P.ink, 'matte'), 0, 0.7, 0.3);
-  const flag = solid(rbox(0.16, 0.12, 0.03, 0.02), mat(P.red, 'gloss'), 0.3, 0.88, -0.1);
-  const lamp = solid(sph(0.06, 14), mat(P.green, 'gloss', 0.9), 0, 0.95, 0);
-  const g = group(basePlate(), post, box, mouth, flag, lamp);
-  const lampMat = lamp.material as MeshPhysicalMaterial;
+  const m = staged('inlet');
+  const flag = m.part('flag');
+  const letter = m.part('letter');
+  const lampMat = m.own('lamp');
+  const lx = letter.position.x;
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
-      flag.rotation.z = c.holding ? -0.9 : 0;
+      flag.rotation.z = c.holding ? 0 : -1.2;
+      letter.position.x = lx + (c.holding ? 0.06 + Math.sin(c.t * 8) * 0.02 : 0);
       lampMat.color.copy(col(c.holding ? P.amber : P.green));
       lampMat.emissive.copy(lampMat.color);
       lampMat.emissiveIntensity = 0.7 + Math.sin(c.t * 4) * 0.2;
@@ -31,34 +31,22 @@ export function buildInlet(): Built {
   };
 }
 
-/** The loading dock the finished work leaves by. */
+/** The delivery van the finished work leaves in. */
 export function buildOutlet(): Built {
-  const frame = solid(rbox(0.9, 0.9, 0.7, 0.1), mat(P.slate800, 'plastic'), 0, 0.5, 0);
-  const mouth = solid(rbox(0.6, 0.56, 0.12, 0.06), mat(P.ink, 'matte'), 0, 0.46, 0.33);
-  const lights = [-0.22, 0, 0.22].map((x) => solid(sph(0.06, 12), mat(P.green, 'gloss', 0.9), x, 0.92, 0.1));
-  const g = group(basePlate(P.slate800), frame, mouth, ...lights);
+  const m = staged('outlet');
+  const lights = [0, 1, 2].map((i) => m.own(`light${i}`));
   return {
-    group: g,
+    group: m.group,
     update: (c) => {
-      for (let i = 0; i < lights.length; i++) {
-        const on = Math.floor(c.t * 3) % 3 === i;
-        (lights[i].material as MeshPhysicalMaterial).emissiveIntensity = on ? 1.2 : 0.15;
-        lights[i].scale.setScalar(on ? 1.2 : 1);
-      }
+      const on = Math.floor(c.t * 3) % 3;
+      for (let i = 0; i < lights.length; i++) lights[i].emissiveIntensity = i === on ? 1.2 : 0.15;
     },
   };
 }
 
 /** A crate in the way. */
 export function buildCrate(): Built {
-  const box = solid(rbox(0.78, 0.7, 0.78, 0.06), mat(P.amberDark, 'matte'), 0, 0.42, 0);
-  const braces = [0, 1].map((i) => {
-    const b = solid(rbox(0.9, 0.09, 0.06, 0.02), mat(P.cream, 'matte'), 0, 0.42, 0.4);
-    b.rotation.z = i === 0 ? 0.72 : -0.72;
-    return b;
-  });
-  const lid = solid(rbox(0.84, 0.08, 0.84, 0.03), mat(P.cream, 'matte'), 0, 0.78, 0);
-  return { group: group(contactShadow(0.58, 0.004), box, ...braces, lid), update: () => undefined };
+  return { group: staged('crate').group, update: () => undefined };
 }
 
 /** The floating exclamation over a glitched machine. */

@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Group, Object3D } from 'three';
-import { stubApp, stubDocument } from './stub';
+import { loadTestModels, stubApp, stubDocument } from './stub';
 
-beforeAll(stubDocument);
+beforeAll(async () => {
+  stubDocument();
+  await loadTestModels();
+});
 
 /** Counts everything in a scene graph, which is also a cheap "did it build" assertion. */
 function count(o: Object3D): number {
