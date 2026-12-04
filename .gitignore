@@ -62,3 +62,6 @@ desktop.ini
 *.tmp
 tmp/
 scratch/
+
+# ── blender ───────────────────────────────────────────────
+__pycache__/

@@ -8,6 +8,7 @@ const KEY_INTENTS: Record<string, Intent> = {
   c: { t: 'CYCLE' },
   x: { t: 'REMOVE' },
   ' ': { t: 'RESTART' },
+  enter: { t: 'RESTART' },
   escape: { t: 'BACK' },
   m: { t: 'MUTE' },
   w: { t: 'ACTION' },

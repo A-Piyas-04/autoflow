@@ -1,25 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { Audio } from '../src/core/audio';
 import { Store } from '../src/core/storage';
-import type { SceneCtx, SceneId } from '../src/core/scene';
+import type { SceneCtx } from '../src/core/scene';
 
 /** A scene context with no browser behind it: storage in memory, audio silent. */
-export function stubApp(): { app: SceneCtx; store: Store; visited: SceneId[]; glossary: number } {
+export function stubApp(): { app: SceneCtx; store: Store } {
   const store = new Store(null);
-  const visited: SceneId[] = [];
-  const out = { store, visited, glossary: 0, app: {} as SceneCtx };
-  const audio = new Audio(0);
-  out.app = {
-    audio,
-    store,
-    save: store.data,
-    goto: (id: SceneId) => visited.push(id),
-    openGlossary: () => {
-      out.glossary++;
-    },
-    reducedMotion: () => false,
-  };
-  return out;
+  const app: SceneCtx = { audio: new Audio(0), store, save: store.data, reducedMotion: () => false };
+  return { app, store };
 }
 
 /**

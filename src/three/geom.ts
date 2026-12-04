@@ -1,4 +1,4 @@
-import { BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, PlaneGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
+import { BoxGeometry, BufferGeometry, CircleGeometry, IcosahedronGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, PlaneGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const cache = new Map<string, BufferGeometry>();
@@ -14,6 +14,13 @@ function get<T extends BufferGeometry>(key: string, make: () => T): T {
 /** A moulded plastic block: generous corner radius, enough segments to catch a highlight. */
 export const rbox = (w: number, h: number, d: number, r = 0.08, seg = 4): BufferGeometry =>
   get(`b${w},${h},${d},${r},${seg}`, () => new RoundedBoxGeometry(w, h, d, seg, r));
+
+/** A sharp-edged box, for the hard machined parts of the title screen. */
+export const box = (w: number, h: number, d: number): BufferGeometry =>
+  get(`x${w},${h},${d}`, () => new BoxGeometry(w, h, d));
+
+export const ico = (r: number, detail = 0): BufferGeometry =>
+  get(`i${r},${detail}`, () => new IcosahedronGeometry(r, detail));
 
 export const cyl = (rt: number, rb: number, h: number, seg = 28, open = false): BufferGeometry =>
   get(`c${rt},${rb},${h},${seg},${open}`, () => new CylinderGeometry(rt, rb, h, seg, 1, open));

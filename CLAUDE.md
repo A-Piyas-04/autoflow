@@ -1,87 +1,66 @@
 # AUTOFLOW — project ground rules
 
-AUTOFLOW is a browser arcade game about wiring up automations, rendered in **real 3D with
-Three.js** over a **DOM heads-up display**. `docs/AUTOFLOW_BUILD_SPEC.md` holds the game
-design (rules, machines, waves, scoring) and is still the source of truth for *behaviour*.
+AUTOFLOW is a browser game about being an automation engineer. Small businesses are
+drowning in messages from Gmail, WhatsApp, Telegram and web forms; the player wires them into
+workflows (find the email, check it, sort with AI, send, save to the CRM, alert the team)
+on a futuristic workflow canvas, runs real messages through, and debugs what breaks.
 
-**The spec's technology section is superseded.** It calls for zero dependencies and a
-Canvas2D renderer under 120 KB; the owner asked for a "real professional game" look in the
-style of glossy 3D casual games, so the renderer is Three.js and the bundle is ~160 KB
-gzipped. Do not revert this. Game rules in the spec still apply unless a comment in the
-code says otherwise (see `TRAY_GRANTS` in `waves.ts` for the one balance deviation).
+**`docs/DESIGN.md` is the source of truth for what the game is.** `docs/AUTOFLOW_BUILD_SPEC.md`
+describes the old conveyor-belt arcade game and is superseded in full; keep it only as
+history. The owner rejected the old look (toy factory, pastel town, plants): the look is
+now a night-time automation console. Read `.claude/skills/autoflow-art-tokens` before
+touching anything visual.
 
-New players get a guided first run before they ever see a score: `scenes/line/tutorial.ts`
-is a table of steps, each with the board state it sets up, the thing it points at and the
-condition that proves the player did it. It is THE LINE with scoring suspended, not a
-separate mode. Keep it a table; keep it hands-on.
+Every level follows **problem → task → build → run → result**: the level opens by replaying
+the client's broken or missing setup so the player sees the damage, then gives one task.
+Levels are rows in `src/scenes/flow/levels.ts`; nodes are rows in `src/scenes/flow/apps.ts`.
 
-Skills live in `.claude/skills/`: `autoflow-game-loop`, `autoflow-machine`,
-`autoflow-art-tokens`, `autoflow-save`, `autoflow-tutorial`. Read the matching SKILL.md before working in that
-area.
+Skills live in `.claude/skills/`: `autoflow-game-loop`, `autoflow-art-tokens`,
+`autoflow-save`. Read the matching SKILL.md before working in that area.
 
 ## Hard constraints
-- **One runtime dependency: `three`.** Nothing else. No React, Vue, Svelte, Tailwind,
-  Redux, lodash, howler, GSAP, no physics engine, no post-processing stack. Dev deps are
-  `typescript`, `vite`, `vitest`, `@types/node`, `@types/three`.
-- **One asset file: `public/models/autoflow.glb`, built by Blender from a script.** The
-  owner asked for Blender-made models. `blender/build_assets.py` (helpers in
-  `blender/kit.py`) builds every machine, the mailbox, the van, the crate and the envelope;
-  rebuild with `F:bbblender.exe --background --factory-startup --python
-  blender/build_assets.py [-- preview.png]`. Never hand-edit the `.glb`: change the script
-  and re-export. Materials in it are named `token.finish[.glow]` and `three/models.ts`
-  swaps them for palette materials, so colour still comes only from `palette.ts`. Named
-  parts (`agent_eyeL`) are what `machines3d.ts` animates. Everything else stays
-  procedural: no image, audio, video or font files, textures painted at runtime, sound
-  synthesised.
+- **One runtime dependency: `three`.** No React, Vue, Svelte, Tailwind, Redux, lodash,
+  howler, GSAP, physics engine or post-processing stack. Dev deps are `typescript`,
+  `vite`, `vitest`, `@types/node`, `@types/three`.
+- **One asset file: `public/models/autoflow.glb`, built by Blender from a script.**
+  `blender/build_assets.py` (helpers in `blender/kit.py`) builds one hologram icon per node;
+  rebuild with `F:\bbbb\blender.exe --background --factory-startup --python
+  blender/build_assets.py [-- preview.png]`. Never hand-edit the `.glb`. Its materials are
+  named `token.finish[.glow]` and `three/models.ts` swaps them for palette materials.
+  Otherwise no image, audio, video or font files: textures are painted at runtime, sound
+  is synthesised.
 - TypeScript strict. No `any`, no non-null `!` assertions, no `as unknown as` in `src/`.
-- No story, no dialogue, no cutscenes, no tutorial screens, no narrative characters.
+- Channel apps use their real names (Gmail, WhatsApp, Telegram) with generic icons
+  (envelope, chat bubble, paper plane). Never copy a brand's logo, colours or artwork.
+- Client briefs are one-line problems and tasks, not dialogue or cutscenes.
 
 ## Architecture
 - **Three layers, and they do not reach across.**
   1. *Simulation* (`src/scenes/**`): pure game state. Never imports `three` and never
-     touches the DOM. No `Date.now()` outside save bookkeeping, no `Math.random()` — use
-     `src/core/rng.ts`.
-  2. *View* (`src/three/**`): owns the scene graph. `sync(model, alpha, reduced)` reads the
-     simulation and mutates only Three objects.
-  3. *HUD* (`src/ui/**`): DOM. Reads the `HudModel` a scene fills in `hud()`.
-- Scenes receive their view through the `View<T>` interface in `src/core/views.ts`, so the
-  logic tests run against `nullView()` with no WebGL.
-- Fixed tick, interpolated render. Accumulator, `dt` clamped to 100 ms, max 5 catch-up
-  ticks. No `setTimeout` / `setInterval` in gameplay code.
-- **Tables, not branches.** Machines, parcel kinds, waves and patch-shop cases are data
-  arrays. A new machine is a row plus a builder function.
+     touches the DOM. No `Date.now()`, no `Math.random()`: use `src/core/rng.ts`. Message
+     batches are seeded per level so a rerun meets the same messages.
+  2. *View* (`src/three/**`): owns the scene graph. `sync(run, alpha, reduced)` reads the
+     simulation and mutates only Three objects. It rebuilds nodes and wires only when
+     `run.rev` changes.
+  3. *HUD* (`src/ui/**`): DOM. Reads the scene's `run`, calls the scene's actions.
+- Fixed tick (50 ms), interpolated render. No `setTimeout` / `setInterval` in gameplay.
+- **Tables, not branches.** Nodes, levels and message templates are data arrays.
 - Files under ~250 lines, functions under ~40.
 
 ## 3D conventions (`src/three/**`)
-- **One world unit is one grid cell.** The board is centred on the origin, `y` is up, the
-  camera looks down the `+z` axis. Machines are modelled facing `+z` (in Blender: `-Y`) and rotated by
-  `FACE[dir]`; each base carries a white arrow showing where work leaves.
-- **Everything stands on the floor.** `LAYOUT.floorY` is the one floor height. Furniture
-  legs are sized from it, props are positioned at it, and nothing hovers or sinks.
-- **Cameras are solved, not guessed.** A mode declares a `Shot` in `three/shots.ts` — a
-  direction, a target and the half-extents that must stay on screen — and `Stage` works
-  out the distance per aspect ratio. `tests/framing.test.ts` proves no set is cropped on
-  any screen shape, and that each still fills the frame. Change a set, re-run it.
-- Give every object that touches a surface a `contactShadow()`. The key light casts a real
-  shadow, but on a pale table a toy needs the dark pool underneath or it reads as floating.
+- One world unit is one grid unit; the board is centred on the origin, `y` is up, the
+  camera looks down the `+z` axis from high in front. Slot positions, ports and wire
+  curves come from `scenes/flow/layout.ts`, shared with the simulation.
 - Colour comes only from `src/art/palette.ts`, via `col(hex)` in `three/colors.ts` or
   `--token` CSS variables injected by `applyCssPalette()`. No hex literal anywhere else.
-- Geometry and materials are **cached by key** (`three/geom.ts`, `three/materials.ts`).
-  Never build a geometry or material inside `sync()`.
-- `sync()` allocates nothing: pool meshes, reuse vectors, swap `material.map` rather than
-  making materials.
-- Six finishes only (`plastic`, `gloss`, `matte`, `rubber`, `glass`, `metal`). The look is
-  moulded toy plastic under studio light: generous corner radii, saturated candy hues,
-  soft contact shadows, one clearcoat highlight.
-- Textures are painted with the Canvas2D helpers in `src/art/shapes.ts` and cached in
-  `three/label.ts`. A texture is created once per distinct visual state, never per frame.
-- **Never set `material.needsUpdate` in a frame loop.** Swap `map` and flag it only when
-  the texture actually changed, or three re-validates the shader program every frame.
-- Honour `prefers-reduced-motion` and the in-game toggle: drop shake, particles and glitch
-  flicker; keep belts and state changes. No information may live in motion alone.
+- Geometry and materials are cached by key (`three/geom.ts`, `three/materials.ts`).
+  `sync()` allocates nothing: pool meshes, reuse vectors.
+- Never set `material.needsUpdate` in a frame loop.
+- Honour `prefers-reduced-motion` and the in-game toggle (see the art skill).
 
 ## Commands
 - `npm run dev` — dev server
 - `npm run build` — typecheck then static build to `dist/`
-- `npm test` — Vitest: logic, the scene/HUD contract, and a headless pass that builds and
-  animates every 3D scene graph without a GPU
+- `npm test` — Vitest: every level solvable with a reference workflow and its classic
+  mistakes caught, save robustness, and a headless pass that plays every level through
+  the 3D view without a GPU

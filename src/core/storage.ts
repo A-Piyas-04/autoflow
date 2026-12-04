@@ -1,64 +1,39 @@
-export const SAVE_KEY = 'autoflow.save.v1';
-
-export type ModeScores = { line: number; frontdesk: number; patchshop: number };
+export const SAVE_KEY = 'autoflow.save.v2';
 
 export type Save = {
-  v: 1;
-  best: ModeScores;
-  runs: ModeScores;
-  terms: string[];
-  seen: { tooltips: string[]; tutorial: boolean };
+  v: 2;
+  /** Ids of the levels the player has solved. */
+  done: string[];
   options: { sound: boolean; reducedMotion: boolean; cbPalette: boolean };
-  lastPlayed: number;
 };
 
 export function defaultSave(): Save {
-  return {
-    v: 1,
-    best: { line: 0, frontdesk: 0, patchshop: 0 },
-    runs: { line: 0, frontdesk: 0, patchshop: 0 },
-    terms: [],
-    seen: { tooltips: [], tutorial: false },
-    options: { sound: true, reducedMotion: false, cbPalette: false },
-    lastPlayed: 0,
-  };
+  return { v: 2, done: [], options: { sound: true, reducedMotion: false, cbPalette: false } };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-function num(v: unknown, fallback: number): number {
-  return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback;
-}
 function bool(v: unknown, fallback: boolean): boolean {
   return typeof v === 'boolean' ? v : fallback;
 }
 function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string').slice(0, 64) : [];
 }
-function scores(v: unknown, d: ModeScores): ModeScores {
-  const o = isObj(v) ? v : {};
-  return { line: num(o.line, d.line), frontdesk: num(o.frontdesk, d.frontdesk), patchshop: num(o.patchshop, d.patchshop) };
-}
 
-/** Every load routes through here. Unknown or absent versions fall back to defaults. */
+/** Every load routes through here. Anything malformed falls back to defaults. */
 export function migrate(raw: unknown): Save {
   const d = defaultSave();
   if (!isObj(raw)) return d;
   const opt = isObj(raw.options) ? raw.options : {};
-  const seen = isObj(raw.seen) ? raw.seen : {};
   return {
-    v: 1,
-    best: scores(raw.best, d.best),
-    runs: scores(raw.runs, d.runs),
-    terms: strings(raw.terms),
-    seen: { tooltips: strings(seen.tooltips), tutorial: bool(seen.tutorial, false) },
+    v: 2,
+    done: strings(raw.done),
     options: {
       sound: bool(opt.sound, d.options.sound),
       reducedMotion: bool(opt.reducedMotion, d.options.reducedMotion),
       cbPalette: bool(opt.cbPalette, d.options.cbPalette),
     },
-    lastPlayed: num(raw.lastPlayed, 0),
   };
 }
 
@@ -104,27 +79,10 @@ export class Store {
     }
   }
 
-  recordRun(mode: keyof ModeScores, score: number, now: number): void {
-    const s = this.memory;
-    s.runs[mode] += 1;
-    if (score > s.best[mode]) s.best[mode] = score;
-    s.lastPlayed = now;
+  markDone(id: string): void {
+    if (this.memory.done.includes(id)) return;
+    this.memory.done.push(id);
     this.flush();
-  }
-
-  markTerm(id: string): void {
-    if (!this.memory.terms.includes(id)) {
-      this.memory.terms.push(id);
-      this.flush();
-    }
-  }
-
-  /** True the first time ever; records the sighting so tooltips fire once. */
-  firstSighting(id: string): boolean {
-    if (this.memory.seen.tooltips.includes(id)) return false;
-    this.memory.seen.tooltips.push(id);
-    this.flush();
-    return true;
   }
 }
 

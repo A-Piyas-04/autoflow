@@ -1,14 +1,13 @@
 import { Group, Mesh, MeshPhysicalMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { P } from '../art/palette';
-import { contactShadow } from './kit';
 import { FINISHES, mat } from './materials';
 import type { Finish } from './materials';
 
 /**
- * The Blender-built models (blender/build_assets.py -> public/models/autoflow.glb).
+ * The Blender-built hologram icons (blender/build_assets.py -> public/models/autoflow.glb).
  *
- * The file carries geometry only that the game trusts: every material is named
+ * The game trusts only the file's geometry: every material is named
  * `token.finish[.glow]` and is swapped here for the cached palette material of that name,
  * so colour still comes only from src/art/palette.ts and the colour-blind swap still works.
  */
@@ -42,7 +41,7 @@ export type ModelInstance = {
   own(...names: string[]): MeshPhysicalMaterial;
 };
 
-/** A fresh copy of a model: geometry shared, palette materials applied, shadows on. */
+/** A fresh copy of a model: geometry shared, palette materials applied. */
 export function model(id: string): ModelInstance {
   const t = TEMPLATES.get(id);
   if (!t) throw new Error('AUTOFLOW: model not loaded: ' + id);
@@ -51,8 +50,7 @@ export function model(id: string): ModelInstance {
   group.traverse((o) => {
     if (!(o instanceof Mesh) || Array.isArray(o.material)) return;
     o.material = paletteMaterial(o.material.name);
-    o.castShadow = true;
-    o.receiveShadow = true;
+    o.castShadow = false;
   });
   const part = (name: string): Object3D => {
     const o = group.getObjectByName(`${id}_${name}`);
@@ -75,9 +73,3 @@ export function model(id: string): ModelInstance {
   return { group, part, own };
 }
 
-/** A model on its contact shadow: every machine and fixture is one of these plus motion. */
-export function staged(id: string): ModelInstance {
-  const m = model(id);
-  m.group.add(contactShadow(0.62, 0.004));
-  return m;
-}

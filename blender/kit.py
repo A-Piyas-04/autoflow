@@ -166,6 +166,20 @@ class Model:
         o.location = to_b(*pos)
         return self._finish(o, spec, part, under, rot, bevel, smooth=False)
 
+    def text(self, body, size, pos, spec, part=None, under=None, extrude=0.03):
+        """Standing 3D text from Blender's built-in font, converted to a mesh."""
+        bpy.ops.object.text_add(location=to_b(*pos))
+        o = bpy.context.object
+        o.data.body = body
+        o.data.size = size
+        o.data.extrude = extrude
+        o.data.align_x = 'CENTER'
+        o.data.align_y = 'CENTER'
+        o.rotation_euler = rot_b(math.pi / 2, 0, 0)
+        bpy.ops.object.convert(target='MESH')
+        o = bpy.context.object
+        return self._finish(o, spec, part, under, (math.pi / 2, 0, 0), 0, smooth=False)
+
     def mesh(self, verts, faces, pos, spec, part=None, under=None, thick=0.012):
         """Free-form sheet (a paper plane), given thickness by a solidify modifier."""
         me = bpy.data.meshes.new('sheet')
