@@ -12,6 +12,8 @@ export type FlowNode = {
   id: number; app: AppId; col: number; row: number; fixed: boolean;
   /** Ticks left on the "just worked" glow and on the red error flash. */
   flash: number; fail: number;
+  /** The tick it was put on the board: the view drops it into its slot from here. */
+  born: number;
 };
 export type Wire = { id: number; from: number; port: PortId; to: number; len: number; curve: Curve };
 export type Item = { id: number; msg: number; wire: number; node: number; t: number; hold: number; hops: number; packet: Packet };
@@ -19,7 +21,8 @@ export type Outcome = {
   msg: Msg; copies: number; effects: Effect[]; error: string | null; done: boolean; ok: boolean; line: string;
 };
 export type Pop = { node: number; text: string; tone: 'ok' | 'bad' | 'info'; at: number };
-export type Fx = { node: number; kind: Effect | 'error'; at: number };
+/** A burst at a node. A 'link' also names the new wire, so a spark can run along it first. */
+export type Fx = { node: number; kind: Effect | 'error' | 'link' | 'place'; at: number; wire?: number };
 export type Phase = 'home' | 'map' | 'intro' | 'brief' | 'build' | 'run' | 'result';
 
 export type FlowRun = {
@@ -39,7 +42,8 @@ export type FlowRun = {
   stock: Partial<Record<AppId, number>>;
   unlocked: AppId | null;
   selected: AppId | null;
-  drag: { from: number; port: PortId; x: number; z: number } | null;
+  /** A wire being dragged. `snap` is the node the magnet has caught, if any. */
+  drag: { from: number; port: PortId; x: number; z: number; snap: number | null } | null;
   hover: { x: number; z: number };
   pops: Pop[];
   fx: Fx[];
@@ -49,6 +53,12 @@ export type FlowRun = {
   rev: number;
   ids: number;
   wired: boolean;
+  /** How many times Run was pressed on this visit. */
+  runs: number;
+  /** Nodes that handled at least one message in this run: an idle node costs a star. */
+  busy: number[];
+  /** The board node whose menu is open, if any. */
+  inspect: number | null;
   result: { pass: boolean; ok: number; total: number } | null;
 };
 
@@ -62,7 +72,7 @@ export function newRun(index: number): FlowRun {
     level, index, phase: 'map', tick: 0, nodes: [], wires: [], items: [], outcomes: [],
     batch: makeBatch(level.mix, level.channels, new Rng(level.seed)), plays: 0, spawned: 0, nextSpawn: 0,
     stock: { ...level.palette }, unlocked: null, selected: null, drag: null, hover: { x: 99, z: 99 },
-    pops: [], fx: [], feed: [], rev: 0, ids: 1, wired: false, result: null,
+    pops: [], fx: [], feed: [], rev: 0, ids: 1, wired: false, runs: 0, busy: [], inspect: null, result: null,
   };
   if (level.prebuilt) {
     const made = level.prebuilt.nodes.map(([a, c, row]) => addNode(r, a, c, row, app(a).kind === 'trigger'));
@@ -75,7 +85,7 @@ export function newRun(index: number): FlowRun {
 }
 
 export function addNode(r: FlowRun, a: AppId, col: number, row: number, fixed: boolean): FlowNode {
-  const n: FlowNode = { id: r.ids++, app: a, col, row, fixed, flash: 0, fail: 0 };
+  const n: FlowNode = { id: r.ids++, app: a, col, row, fixed, flash: 0, fail: 0, born: r.tick };
   r.nodes.push(n);
   r.rev++;
   return n;
@@ -126,6 +136,7 @@ export function removeNode(r: FlowRun, id: number, drop: (i: Item) => void): boo
   for (const w of r.wires.filter((w) => w.from === id || w.to === id)) cutWire(r, w.id, drop);
   for (const i of r.items) if (i.node === id) drop(i);
   r.nodes = r.nodes.filter((x) => x.id !== id);
+  if (r.inspect === id) r.inspect = null;
   r.stock[n.app] = (r.stock[n.app] ?? 0) + 1;
   r.rev++;
   return true;
@@ -142,6 +153,7 @@ export function resetTraffic(r: FlowRun, plays: number): void {
   r.plays = plays;
   r.nextSpawn = r.tick + 6;
   r.result = null;
+  r.busy = [];
   for (const n of r.nodes) {
     n.flash = 0;
     n.fail = 0;

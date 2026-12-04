@@ -44,3 +44,22 @@ describe('save', () => {
     expect(t.data.done).toEqual(['gym-1']);
   });
 });
+
+describe('settings and stars in the save', () => {
+  it('fills new settings on an old save, clamps volumes, and drops junk stars', () => {
+    const s = migrate({ v: 2, done: ['bakery-1'], stars: { 'bakery-1': 2, x: 9, y: 'three' }, options: { volume: 4, sfx: -1 } });
+    expect(s.options.volume).toBe(1);
+    expect(s.options.sfx).toBe(0);
+    expect(s.options.hints).toBe(true);
+    expect(s.stars).toEqual({ 'bakery-1': 2 });
+  });
+
+  it('keeps the best stars, and New game clears them', () => {
+    const t = new Store(new MemStore());
+    t.award('gym-1', 2);
+    t.award('gym-1', 1);
+    expect(t.data.stars['gym-1']).toBe(2);
+    t.resetProgress();
+    expect(t.data.stars).toEqual({});
+  });
+});

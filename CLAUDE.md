@@ -56,6 +56,9 @@ Skills live in `.claude/skills/`: `autoflow-game-loop`, `autoflow-art-tokens`,
 - Geometry and materials are cached by key (`three/geom.ts`, `three/materials.ts`).
   `sync()` allocates nothing: pool meshes, reuse vectors.
 - Never set `material.needsUpdate` in a frame loop.
+- The HUD's 3D parts (tray nodes, Patch the guide, result stars) are a second, transparent
+  canvas over the DOM: `three/overlay.ts` draws the `Prop` list (`core/props.ts`) that
+  `FlowHud.props()` measures from `data-prop` wells. The HUD never imports `three`.
 - Honour `prefers-reduced-motion` and the in-game toggle (see the art skill).
 
 ## Commands

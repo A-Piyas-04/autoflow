@@ -13,8 +13,9 @@ message, then watch real messages flow through what you built, and fix it when i
 The game opens in the machine room: the AUTOFLOW title in 3D chrome and neon, and beside
 it the automation core with Gmail, WhatsApp and Telegram feeding it messages and Send
 Email, CRM and Alert taking them out. It shows what the job is before a word is read.
-The menu (Continue, Requests, Settings) hangs under the title; Start flies into the core
-and the level opens. The request list opens over the same scene.
+The menu (Continue, New game, Requests, Settings) hangs under the title; Start flies into
+the core and the level opens. Settings open as a panel beside the menu, and the request
+list opens over the same scene with each solved request's best stars.
 
 ## What the player sees
 The screen is a **workflow canvas**, like the node editors automation engineers use
@@ -28,13 +29,49 @@ right shows each customer and what happened to them, in plain words.
    messages pile up unanswered and customers leave, or the broken workflow misfires. The
    player sees the pain before anyone explains it.
 2. **Task.** One card: the client, the problem in one line with a number ("3 customers
-   gave up waiting"), the task in one line, and any new node with one line on what it does.
+   gave up waiting"), the task in one line spoken by Patch, and any new part as its 3D
+   node with one line on what it does.
 3. **Build.** Pick a node from the palette, drop it on the board, drag from one node to
    another to wire it. A wire means "whatever comes out here goes in there next".
+   Wiring must feel like a screw seating: the dragged wire is caught by a magnet near any
+   node it can join and jumps to the socket; either direction works (dragging Send Email
+   onto Gmail wires Gmail into Send Email); a connection plays a latch, a low seat and a
+   ting while a spark runs down the new wire and the socket flashes. A placed node drops
+   into its slot with a thud. Long press removes only on touch; a mouse uses right-click.
+   Clicking a placed node opens its menu: what it does, its exits, its wires, Disconnect
+   and Back to parts.
 4. **Run.** Press RUN. A fixed batch of messages (seeded, so a rerun is fair) flows
    through. The workflow can be edited while it runs, as in real life.
 5. **Result.** Every message must end correctly: before/after numbers for the client.
-   One mistake fails the run; the player reads the feed, fixes, and runs again.
+   One mistake fails the run; the player reads the feed, fixes, and runs again. A solved
+   request earns up to three stars (`scenes/flow/stars.ts`): solved, solved on the first
+   run, and every part placed did work. The best is saved.
+
+## The game around the puzzle
+What makes it a game and not a page of instructions. Every piece is pure state in the
+simulation and a DOM or 3D view on top.
+- **Loading screen** while the 3D scene and its shaders warm up, so the first frame is ready.
+- **Patch, the guide.** A small 3D robot in the bottom-left corner speaks in a speech
+  bubble that types itself out. It never says more than one line: the tutorial steps on
+  request 1 (pick, place, wire, run), the level hint, what to watch during a run, and on
+  a failed run, which customer it broke for. Its eyes are its mood: sky talking, green
+  pleased, red at a failure, amber thinking. What it says is a rule table
+  (`scenes/flow/coach.ts`); "Guide tips" in Settings turns off the coaching rows only.
+- **Parts tray.** Each part is its 3D node in a machined slot with a number key and a
+  count; hovering shows what it does. A new part beckons in amber, and a part unlocked
+  mid-run arrives with a banner.
+- **Pause menu** from the ⋮ button, Esc or P (and on its own when the tab is hidden):
+  Resume, Restart request, Requests, Settings, Controls, Main menu, Quit game. Leaving or
+  restarting asks first only when the board was changed. Quit saves, stops the machine
+  and shows a goodbye screen, since a browser may refuse to close the tab.
+- **Settings**, the same in both places: master volume, effects, machine hum, sound on or
+  off, guide tips, motion, colour-blind colours.
+- **Keys**: Space runs or stops, Enter continues, Esc steps back one layer (node menu,
+  then held part, then pause), 1–9 pick parts, M mutes.
+
+The 3D pieces in the heads-up display (tray nodes, Patch, stars) are drawn by a second,
+transparent WebGL canvas over the DOM (`three/overlay.ts`, `three/props3d.ts`): the DOM
+marks where each sits with `data-prop`, and the props view places a model there each frame.
 
 ## The nodes (real automation concepts, plain names)
 | Node | Real thing | What it does in the game |

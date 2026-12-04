@@ -1,0 +1,33 @@
+/*
+ * The settings panel, the same on the title screen and in the pause menu: volume sliders
+ * with their level beside them, then on/off rows. Amber is the filled part of a slider.
+ */
+.settings { display: flex; flex-direction: column; gap: 4px; min-width: 300px; }
+.settings .sl { display: grid; grid-template-columns: 1fr auto; row-gap: 4px; padding: 6px 0 8px; font-size: 15px; color: var(--text); }
+.settings .sl output { font: 13px var(--mono); color: var(--textDim); }
+.settings input[type="range"] {
+  grid-column: 1 / 3; width: 100%; height: 18px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none;
+  pointer-events: auto;
+}
+.settings input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, var(--amber) var(--v), var(--edge) var(--v)); }
+.settings input[type="range"]::-moz-range-track { height: 4px; background: linear-gradient(90deg, var(--amber) var(--v), var(--edge) var(--v)); }
+.settings input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 18px; margin-top: -7px; background: var(--text); border: 0;
+  clip-path: polygon(50% 0, 100% 25%, 100% 100%, 0 100%, 0 25%);
+}
+.settings input[type="range"]::-moz-range-thumb { width: 14px; height: 18px; background: var(--text); border: 0; border-radius: 0; }
+.settings input[type="range"]:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.settings .tg {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 9px 0; font-size: 15px;
+  color: var(--text); border-top: 1px solid var(--edge); pointer-events: auto;
+}
+.settings .tg small { display: block; font-size: 12px; color: var(--textDim); }
+.settings .tg:hover { color: var(--amber); }
+.settings .tg b { font-weight: 700; font-size: 13px; color: var(--grey); }
+.settings .tg b.on { color: var(--green); }
+.front .opts .settings { padding: 8px 16px 10px; }
+@media (max-height: 760px) {
+  .settings { gap: 2px; }
+  .settings .sl { padding: 3px 0 5px; }
+  .settings .tg { padding: 6px 0; }
+}

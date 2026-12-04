@@ -16,9 +16,16 @@ import { gridTexture, pulseTexture, slotTexture } from './textures';
 const ITEM_POOL = 40;
 const FLASH_POOL = 16;
 const GHOST_DOTS = 18;
-const FX_COLOUR: Record<Effect | 'error', () => string> = {
+const FX_COLOUR: Record<Effect | 'error' | 'link' | 'place', () => string> = {
   email: () => P.blue, crm: () => P.violet, team: () => P.amber, reply: () => P.green, error: () => P.red,
+  link: () => P.cyan, place: () => P.sky,
 };
+/** Ticks a new wire's spark takes to run from one end to the other. */
+const SPARK_TICKS = 6;
+/** Ticks a placed node takes to fall into its slot, then to settle from the bump. */
+const DROP_TICKS = 6;
+const SQUASH_TICKS = 6;
+const SPARKS = 4;
 const INTENT_COLOUR = { lead: () => P.green, support: () => P.blue, spam: () => P.grey };
 
 /** The console canvas: grid, nodes, glowing wires and the messages racing along them. */
@@ -30,6 +37,7 @@ export class FlowView3D implements View<FlowRun> {
   private readonly flashes: Mesh[] = [];
   private readonly slots: Mesh[] = [];
   private readonly ghost: Mesh[] = [];
+  private readonly sparks: Mesh[] = [];
   private readonly dyn = new Group();
   private readonly p = { x: 0, z: 0 };
   private readonly ghostCurve = blank();
@@ -64,6 +72,8 @@ export class FlowView3D implements View<FlowRun> {
     for (let i = 0; i < FLASH_POOL; i++) this.flashes.push(this.add(buildFlash()));
     const dotMat = new MeshBasicMaterial({ color: col(P.cyan), toneMapped: false });
     for (let i = 0; i < GHOST_DOTS; i++) this.ghost.push(this.add(new Mesh(sph(0.045, 8), dotMat)));
+    const sparkMat = new MeshBasicMaterial({ color: col(P.white), toneMapped: false });
+    for (let i = 0; i < SPARKS; i++) this.sparks.push(this.add(new Mesh(sph(0.11, 12), sparkMat)));
   }
 
   private add<T extends Mesh>(m: T): T {
@@ -80,9 +90,10 @@ export class FlowView3D implements View<FlowRun> {
     if (r !== this.run || r.rev !== this.rev) this.rebuild(r);
     const t = ((r.tick + alpha) * TICK_MS) / 1000;
     pulseTexture().offset.x = -t * 1.6;
-    this.syncNodes(r, t, reduced);
+    this.syncNodes(r, t, alpha, reduced);
     this.syncItems(r, alpha);
     this.syncFlashes(r, alpha, reduced);
+    this.syncSparks(r, alpha, reduced);
     this.syncSlots(r);
     this.syncGhost(r);
   }
@@ -118,17 +129,47 @@ export class FlowView3D implements View<FlowRun> {
     }
   }
 
-  private syncNodes(r: FlowRun, t: number, reduced: boolean): void {
+  private syncNodes(r: FlowRun, t: number, alpha: number, reduced: boolean): void {
     for (const n of r.nodes) {
       const v = this.nodes.get(n.id);
       if (!v) continue;
+      this.land(v.group, r.tick + alpha - n.born, reduced);
       const broken = n.fail > 0;
-      v.rim.color.copy(col(broken ? P.red : app(n.app).colour()));
-      v.rim.opacity = broken ? (reduced || n.fail % 6 < 3 ? 1 : 0.4) : 0.55 + n.flash * 0.045;
+      const caught = r.drag?.snap === n.id || r.inspect === n.id;
+      v.rim.color.copy(col(broken ? P.red : caught ? P.white : app(n.app).colour()));
+      v.rim.opacity = broken ? (reduced || n.fail % 6 < 3 ? 1 : 0.4) : caught ? 1 : 0.55 + n.flash * 0.045;
       v.icon.position.y = ICON_Y + (reduced ? 0 : Math.sin(t * 2 + n.id) * 0.04) + n.flash * 0.012;
-      v.icon.scale.setScalar(0.95 * (1 + n.flash * 0.02));
+      v.icon.scale.setScalar(0.95 * (1 + n.flash * 0.02) * (caught ? 1.15 : 1));
       v.glow.material.opacity = 0.3 + n.flash * 0.05;
     }
+  }
+
+  /** A placed node falls into its slot, bumps down on landing and springs back. */
+  private land(g: Group, age: number, reduced: boolean): void {
+    if (reduced || age >= DROP_TICKS + SQUASH_TICKS) {
+      g.position.y = 0;
+      g.scale.set(1, 1, 1);
+      return;
+    }
+    const fall = Math.min(1, age / DROP_TICKS);
+    g.position.y = (1 - fall * fall) * 1.6;
+    const s = age > DROP_TICKS ? Math.sin(((age - DROP_TICKS) / SQUASH_TICKS) * Math.PI) * 0.09 : 0;
+    g.scale.set(1 + s, 1 - s * 1.8, 1 + s);
+  }
+
+  /** A spark runs along a wire the moment it is made: the connection travelling home. */
+  private syncSparks(r: FlowRun, alpha: number, reduced: boolean): void {
+    let k = 0;
+    for (let i = r.fx.length - 1; i >= 0 && k < SPARKS; i--) {
+      const f = r.fx[i];
+      const age = r.tick - f.at + alpha;
+      const w = f.kind === 'link' && age < SPARK_TICKS && !reduced ? r.wires.find((x) => x.id === f.wire) : undefined;
+      if (!w) continue;
+      at(w.curve, Math.min(1, age / SPARK_TICKS), this.p);
+      this.sparks[k].position.set(this.p.x, WIRE_Y + 0.06, this.p.z);
+      this.sparks[k++].visible = true;
+    }
+    for (; k < SPARKS; k++) this.sparks[k].visible = false;
   }
 
   private syncItems(r: FlowRun, alpha: number): void {
@@ -162,12 +203,18 @@ export class FlowView3D implements View<FlowRun> {
       const n = f ? r.nodes.find((x) => x.id === f.node) : undefined;
       m.visible = Boolean(f && n) && !reduced;
       if (!f || !n || reduced) continue;
-      const k = Math.min(1, (r.tick - f.at + alpha) / FX_TICKS);
+      // A link's burst waits for its spark to arrive at the socket.
+      const age = r.tick - f.at + alpha - (f.kind === 'link' ? SPARK_TICKS : 0);
+      if (age < 0) {
+        m.visible = false;
+        continue;
+      }
+      const k = Math.min(1, age / FX_TICKS);
       m.position.set(slotX(n.col), 0.06 + k * 0.5, slotZ(n.row));
       m.scale.set(1 + k * 0.35, 1, 1 + k * 0.35);
       const mm = m.material as MeshBasicMaterial;
       mm.color.copy(col(FX_COLOUR[f.kind]()));
-      mm.opacity = (1 - k) * 0.55;
+      mm.opacity = (1 - k) * (f.kind === 'link' || f.kind === 'place' ? 0.95 : 0.55);
     }
   }
 

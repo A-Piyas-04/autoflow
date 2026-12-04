@@ -46,27 +46,45 @@ cyberpunk, 3D, animated, with hover effects and sound.
   cross; two messages per stream at most. No scanline overlay on the title screen.
 - DOM: chamfered menu blades with a light sweep and a one-shot RGB jitter on the word
   (no sliced copies sliding up and down: the owner disliked that), typed tagline,
-  scanlines, boot log. All of it turns off under reduced motion (`.calm` and the media
+  scanlines, boot log. The entrance plays once per visit: a redraw the player caused
+  (opening Settings, the New game question) sets `.booted` and skips it. All of it turns off under reduced motion (`.calm` and the media
   query); the 3D settles into a still frame.
 - Sound: hover tick, select, warp on launch, and a low hum while the title is up.
 
 ## HUD (`src/ui/**`)
-Inside a level the board is the one bold, glowing thing. The DOM around it is a plain instrument panel,
-written to avoid the usual generated-UI tells (`docs/frontend_anti_patterns.md`):
-- Solid panels docked to the screen edges, separated by 1px `--edge` hairlines. No glass,
-  blur, glow, shadows, gradients, background blobs or floating rounded cards. Radius 2px
-  on buttons, none on panels.
-- Lists are rows divided by hairlines, never a card per item, never nested cards. No
-  pills, badges, tags or icon tiles; an app is shown by a 10px colour square and its name.
+Inside a level the board is the bold, glowing thing; the DOM around it is a game's
+instrument panel, not a web page. The owner rejected the first HUD because it "looks like
+a website of instructions". Keep clear of the generated-UI tells in
+`docs/frontend_anti_patterns.md` all the same:
+- **Machined plates.** Panels, slots, buttons and cards are solid plates with chamfered
+  corners. The chamfer is two stacked pseudo-elements clipped to one polygon: `::before`
+  is the edge colour at inset 0, `::after` the face at inset 1px, both `z-index: -1`
+  under an `isolation: isolate` parent. Never clip the element itself: it would cut off
+  its tooltips. No glass, blur, glow, drop shadows or background blobs.
+- **3D parts in the HUD.** Tray slots, the brief's new parts, the unlock banner, Patch and
+  the result stars are real models, drawn by the props canvas (`three/overlay.ts`, a
+  transparent WebGL canvas over the DOM, `pointer-events: none`). The DOM leaves an empty
+  well marked `data-prop="tool:<app>"`, `part:<app>`, `guide`, `guide:brief` or
+  `star:<k>`; `FlowHud.props()` measures the wells each frame and `three/props3d.ts`
+  puts the model there. Nothing is drawn over a front screen or the pause menu.
+- **Patch speaks in a speech bubble**: a plate with a tail, its name in amber, one line
+  that types itself out with a soft blip. Clicking finishes the line, then tucks it away.
+  One line at a time; briefs and tips are never dialogue.
+- Lists are rows divided by hairlines, never a card per item. In the log a customer is a
+  hexagon chip in their channel's colour with their initial.
 - Type: DIN (`FONT`) in sentence case. No all-caps labels, eyebrows or tracked-out text.
-  `MONO` only for real data (key numbers, text a node printed).
-- One action colour: amber marks what to press or what is picked. Green and red mean
-  right and wrong only. No accent side borders.
-- Copy is plain and specific: buttons say what happens ("Run", "Next request"), no arrows
-  or chevrons on buttons, no middle-dot strings, no em dashes, no marketing lines.
-- Brief, result and request list dock on the left as sheets so the board stays visible.
-- Motion only answers the player or shows the workflow running. No idle pulsing, no
-  entrance animations.
+  `MONO` only for real data (key numbers, text a node printed, a part's real name).
+- One action colour: amber marks what to press, what is picked and what Patch points at
+  (the beckon ring, a beckoning slot, the Run button). Green and red mean right and wrong.
+- Copy is plain and specific: buttons say what happens ("Run", "Next request", "Fix the
+  workflow"), no arrows or chevrons on buttons, no middle-dot strings, no em dashes.
+- The brief and the win sit centred over a darkened board, above Patch and the tray; the
+  debrief after a failed run docks top-left so the board and the log stay in view. On
+  short screens (`max-height: 760px`) the cards tighten instead of scrolling.
+- Pause menu and settings: blades like the title's; whatever a blade opens appears beside
+  it, never below it, so the menu never moves.
+- Motion answers the player: a card arriving, a part lifting when hovered or picked, a
+  star landing, a count-up. No idle pulsing on panels.
 
 ## Motion
 - Motion shows flow and state: wire pulses show direction, chips travel, nodes flash when

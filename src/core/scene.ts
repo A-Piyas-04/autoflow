@@ -12,7 +12,8 @@ export type Intent =
   | { t: 'ACTION' }
   | { t: 'RESTART' }
   | { t: 'BACK' }
-  | { t: 'MUTE' };
+  | { t: 'MUTE' }
+  | { t: 'PAUSE' };
 
 /** Everything a scene is allowed to reach outside itself. Passed explicitly. */
 export interface SceneCtx {

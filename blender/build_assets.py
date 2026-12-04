@@ -111,13 +111,50 @@ def reply():
     m.slab([(-0.16, 0.03), (-0.04, 0.03), (-0.1, -0.06)], 0.02, (0, 0, 0.06), GLOW, standing=True, bevel=0)
 
 
-BUILDERS = [mail, chat, messenger, form, find_email, has_email, ai_sort, send_email, crm, alert, reply]
+def guide():
+    """Patch, the maintenance drone who talks the player through each request.
+
+    Named parts the game animates: eyeL, eyeR and mouth (their light shows the mood),
+    tip (the antenna light) and ring (the hover ring under the body).
+    """
+    m = Model('guide')
+    m.box((0.56, 0.44, 0.42), (0, 0.05, 0), 'panelHigh.gloss', r=0.16, part='shell')
+    m.box((0.46, 0.3, 0.08), (0, 0.07, 0.18), 'void.gloss', r=0.11, part='visor')
+    for side, x in (('L', -0.1), ('R', 0.1)):
+        m.ball(0.052, (x, 0.09, 0.222), 'sky.gloss.9', part='eye' + side, scale=(1, 1.45, 0.45))
+    m.box((0.1, 0.02, 0.012), (0, -0.015, 0.224), 'sky.gloss.9', r=0.008, part='mouth')
+    for side, x in (('L', -0.3), ('R', 0.3)):
+        m.cyl(0.085, 0.07, (x, 0.06, 0), 'edge.metal', rot=(0, 0, deg(90)), seg=28, bevel=0.012, part='ear' + side)
+        m.ring(0.05, 0.012, (x * 1.1, 0.06, 0), 'amber.gloss.6', rot=(0, 0, deg(90)))
+    m.cyl(0.013, 0.17, (0.13, 0.35, -0.03), 'edge.metal', seg=10, bevel=0)
+    m.ball(0.042, (0.13, 0.45, -0.03), 'amber.gloss.8', part='tip')
+    m.box((0.3, 0.07, 0.28), (0, -0.2, 0), 'panel.gloss', r=0.03)
+    m.ring(0.17, 0.024, (0, -0.27, 0), 'cyan.gloss.7', part='ring')
+
+
+def star_pts(outer, inner):
+    pts = []
+    for i in range(10):
+        a = math.pi / 2 + i * math.pi / 5
+        r = outer if i % 2 == 0 else inner
+        pts.append((math.cos(a) * r, math.sin(a) * r))
+    return pts
+
+
+def star():
+    """The result screen's star. The game recolours an unearned one to a dark socket."""
+    m = Model('star')
+    m.slab(star_pts(0.31, 0.135), 0.1, (0, 0, 0), 'amber.gloss.5', standing=True, bevel=0.03, part='body')
+    m.slab(star_pts(0.2, 0.088), 0.02, (0, 0, 0.055), 'amber.gloss.9', standing=True, bevel=0.006, part='face')
+
+
+BUILDERS = [mail, chat, messenger, form, find_email, has_email, ai_sort, send_email, crm, alert, reply, guide, star]
 
 
 def preview(roots, path):
     for i, r in enumerate(roots):
-        r.location = ((i % 6) * 0.9 - 2.25, 0, -(i // 6) * 0.9 + 0.45)
-    bpy.ops.object.camera_add(location=(0, -6.5, 0), rotation=(math.radians(90), 0, 0))
+        r.location = ((i % 6) * 0.9 - 2.25, 0, -(i // 6) * 0.9 + 0.9)
+    bpy.ops.object.camera_add(location=(0, -8, 0), rotation=(math.radians(90), 0, 0))
     cam = bpy.context.object
     cam.data.lens = 50
     bpy.context.scene.camera = cam
@@ -131,7 +168,7 @@ def preview(roots, path):
         sc.render.engine = 'BLENDER_EEVEE'
     except TypeError:
         sc.render.engine = 'BLENDER_EEVEE_NEXT'
-    sc.render.resolution_x, sc.render.resolution_y = 1400, 600
+    sc.render.resolution_x, sc.render.resolution_y = 1400, 900
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
     for r in roots:

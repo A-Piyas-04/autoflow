@@ -1,0 +1,115 @@
+/*
+ * The game layer of the HUD: Patch and its speech bubble, the parts tray, a node's menu,
+ * the new-part banner. The 3D models are drawn by the props canvas into the elements
+ * marked data-prop, so those elements stay empty and see-through.
+ */
+.floor {
+  position: absolute; left: 0; right: var(--rail); bottom: 0; height: var(--dockH); padding: 0 14px 14px;
+  display: flex; align-items: flex-end; gap: 18px; pointer-events: none;
+}
+
+/* Patch: the drone in the corner, and what it is saying. */
+.guide { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 4px; pointer-events: auto; }
+.guide .bot { flex: none; width: 96px; height: 104px; }
+.bubble {
+  --face: var(--panelHigh); position: relative; isolation: isolate; max-width: 440px; margin: 0 0 34px 12px;
+  padding: 11px 16px 12px; cursor: pointer; animation: bubble-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+/* Two stacked chamfered plates make the hairline edge; the tail points left, at Patch. */
+.bubble::before, .bubble::after { content: ''; position: absolute; z-index: -1; }
+.bubble::before {
+  inset: 0 0 0 -12px; background: var(--edge);
+  clip-path: polygon(12px 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 12px 100%, 12px calc(100% - 10px), 0 calc(100% - 3px), 12px calc(100% - 26px));
+}
+.bubble::after {
+  inset: 1px 1px 1px -11px; background: var(--face);
+  clip-path: polygon(12px 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 12px 100%, 12px calc(100% - 10px), 2px calc(100% - 4px), 12px calc(100% - 24px));
+}
+@keyframes bubble-in { from { opacity: 0; transform: translateY(8px) scale(0.96); transform-origin: 0 100%; } }
+.bubble .who { display: block; font-size: 13px; color: var(--amber); margin-bottom: 2px; }
+.guide[data-mood="ok"] .who { color: var(--green); }
+.guide[data-mood="bad"] .who { color: var(--red); }
+.bubble .say { font-size: 17px; line-height: 1.35; }
+.bubble .rest { color: transparent; }
+
+/* The parts tray: a hotbar of machined slots, each holding a real node. */
+.tray { flex: none; display: flex; gap: 8px; align-items: flex-end; pointer-events: auto; }
+.tray .none { max-width: 240px; padding: 10px 14px; color: var(--textDim); font-size: 14px; background: var(--panel); border: 1px solid var(--edge); }
+.slot {
+  --cut: 12px; --face: var(--panel); --rim: var(--edge); position: relative; isolation: isolate; display: grid;
+  width: 96px; height: 112px; grid-template-rows: 1fr auto; transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.slot::before, .slot::after {
+  content: ''; position: absolute; z-index: -1;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+.slot::before { inset: 0; background: var(--rim); }
+.slot::after { inset: 1px; background: var(--face); }
+.slot:hover { --face: var(--panelHigh); transform: translateY(-3px); }
+.slot.on { --rim: var(--amber); --face: color-mix(in srgb, var(--amber) 14%, var(--panel)); transform: translateY(-8px); }
+.slot.empty { --face: var(--bg); }
+.slot.empty .nm, .slot.empty .ct { color: var(--grey); }
+.slot .well { display: block; margin: 8px 8px 0; }
+.slot kbd { position: absolute; top: 6px; left: 7px; }
+.slot .ct { position: absolute; top: 6px; right: 9px; font: 700 13px var(--mono); color: var(--text); }
+.slot .nm { padding: 0 6px 9px; font-size: 13px; font-weight: 600; text-align: center; line-height: 1.15; }
+.slot.on .nm { color: var(--amber); }
+/* The guide wants this part picked: its slot rises and falls until it is. */
+.slot.beckon:not(.on) { --rim: var(--amber); animation: nudge 1.1s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(-7px); } }
+
+/* Hover a slot: what the part is, in the hand of an engineer. */
+.slot .tip {
+  position: absolute; right: 0; bottom: calc(100% + 10px); width: 250px; padding: 10px 12px; translate: 0 4px;
+  display: flex; flex-direction: column; gap: 3px; font-size: 13px; text-align: left; color: var(--textDim);
+  background: var(--panelHigh); border: 1px solid var(--edge); opacity: 0; pointer-events: none; transition: opacity 0.12s, translate 0.12s;
+}
+.slot:hover .tip, .slot:focus-visible .tip { opacity: 1; translate: 0 0; }
+.slot .tip b { font-size: 15px; color: var(--text); }
+.slot .tip em { font: 12px var(--mono); font-style: normal; }
+.slot .tip .how { color: var(--amber); margin-top: 3px; }
+.port { font-style: normal; font-weight: 700; margin-right: 6px; }
+.port.yes, .port.lead { color: var(--green); } .port.no { color: var(--red); }
+.port.support { color: var(--blue); } .port.spam { color: var(--grey); }
+
+/* A node's menu, pinned above it on the board. */
+.nodemenu {
+  position: absolute; left: 0; top: 0; width: 280px; margin: 0 0 0 -140px; translate: 0 -100%; padding: 12px 14px 14px;
+  background: var(--panelHigh); border: 1px solid var(--edge); border-top: 3px solid var(--c);
+  animation: bubble-in 0.16s ease-out both;
+}
+.nodemenu.below { translate: 0 0; }
+.nodemenu header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.nodemenu header b { font-size: 17px; }
+.nodemenu header em { flex: 1; font: 12px var(--mono); font-style: normal; color: var(--textDim); }
+.nodemenu .x { font-size: 20px; line-height: 1; color: var(--textDim); padding: 0 2px; }
+.nodemenu .x:hover { color: var(--text); }
+.nodemenu p { font-size: 14px; color: var(--textDim); margin-bottom: 6px; }
+.nodemenu .exits { color: var(--text); }
+.nodemenu .acts { display: flex; gap: 8px; margin-top: 10px; }
+.nodemenu .acts button { padding: 6px 12px; font-size: 14px; font-weight: 600; border: 1px solid var(--edge); background: var(--panel); }
+.nodemenu .acts button:hover:not(:disabled) { background: var(--edge); }
+.nodemenu .acts button:disabled { opacity: 0.4; cursor: default; }
+
+/* A part just unlocked: it slides in under the bar, its node turning in the light. */
+.banner {
+  --cut: 14px; --face: var(--panelHigh); position: absolute; top: calc(var(--barH) + 14px); left: calc((100% - var(--rail)) / 2);
+  translate: -50% 0; display: flex; align-items: center; gap: 14px; padding: 10px 22px 10px 12px; background: var(--amber);
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  animation: drop-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.banner::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: var(--face); clip-path: inherit; }
+.banner { isolation: isolate; }
+.banner .pw { flex: none; width: 76px; height: 64px; }
+.banner span { display: block; font-size: 13px; color: var(--amber); }
+.banner b { font-size: 20px; }
+.banner p { font-size: 14px; color: var(--textDim); max-width: 34ch; }
+@keyframes drop-in { from { opacity: 0; translate: -50% -16px; } }
+
+@media (max-width: 900px) {
+  .floor { flex-direction: column; align-items: stretch; height: auto; gap: 8px; }
+  .guide .bot { width: 64px; height: 72px; }
+  .bubble { margin-bottom: 14px; }
+  .tray { overflow-x: auto; }
+  .slot { width: 78px; height: 96px; }
+}

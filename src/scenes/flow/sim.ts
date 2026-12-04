@@ -26,6 +26,19 @@ export function step(r: FlowRun, ev: SimEvents = quiet): void {
   spawn(r);
   for (const i of [...r.items]) advance(r, i, ev);
   r.items = r.items.filter((i) => i.hops >= 0);
+  fade(r);
+}
+
+/**
+ * A tick while the player builds: no traffic, but flashes, sparks and drops keep playing,
+ * so placing a node or making a wire answers straight away.
+ */
+export function settle(r: FlowRun): void {
+  r.tick++;
+  fade(r);
+}
+
+function fade(r: FlowRun): void {
   for (const n of r.nodes) {
     if (n.flash > 0) n.flash--;
     if (n.fail > 0) n.fail--;
@@ -79,6 +92,7 @@ function process(r: FlowRun, i: Item, ev: SimEvents): void {
   if (!n) return drop(r, i, ev);
   const res = app(n.app).run(i.packet, o.msg);
   n.flash = 10;
+  if (!r.busy.includes(n.id)) r.busy.push(n.id);
   r.pops.push({ node: n.id, text: res.note, tone: res.error ? 'bad' : res.effect ? 'ok' : 'info', at: r.tick });
   if (res.effect) {
     o.effects.push(res.effect);

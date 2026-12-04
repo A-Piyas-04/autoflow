@@ -20,7 +20,8 @@ export const HOME_SHOT: Shot = {
 
 export const FLOW_SHOT: Shot = {
   dir: [0, 1.7, 1],
-  target: [1.75, 0, -0.1],
-  halfW: HALF_W + 1.9,
+  // Forward of the board's centre, so the board rides up clear of Patch and the parts tray.
+  target: [1.6, 0, 0.75],
+  halfW: HALF_W + 1.3,
   halfH: HALF_D * 0.95 + 1.25,
 };

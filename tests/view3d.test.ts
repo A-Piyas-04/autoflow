@@ -30,9 +30,9 @@ describe('the console view builds and animates off real game state, with no GPU'
       }
       expect(scene.run.phase).toBe('brief');
       scene.closeBrief();
-      const pick = scene.palette()[0];
+      const pick = scene.board.palette()[0];
       if (pick) {
-        scene.select(pick);
+        scene.board.select(pick);
         scene.onInput({ t: 'POINTER_DOWN', x: slotX(2), y: slotZ(3), right: false });
       }
       const trigger = scene.run.nodes[0];
@@ -76,5 +76,26 @@ describe('the title screen boots, reacts and launches a level, with no GPU', () 
     }
     expect(scene.run.phase).toBe('intro');
     expect(hasNaN(home.group)).toBe(false);
+  });
+});
+
+describe('the HUD props build and animate from the Blender models, with no GPU', () => {
+  it('draws tray nodes, Patch and the stars, and reuses them frame to frame', async () => {
+    const { PropsView } = await import('../src/three/props3d');
+    type Prop = import('../src/core/props').Prop;
+    const view = new PropsView();
+    view.resize(1280, 720);
+    const frame = (t: number): Prop[] => [
+      { kind: 'node', key: 'tool:sendEmail', app: 'sendEmail', x: 900, y: 650, size: 72, hot: t > 10, on: t > 20, dim: false },
+      { kind: 'node', key: 'tool:aiSort', app: 'aiSort', x: 990, y: 650, size: 72, hot: false, on: false, dim: true },
+      { kind: 'guide', key: 'guide', x: 60, y: 640, size: 96, mood: t > 30 ? 'bad' : 'talk', talking: t % 2 === 0 },
+      ...[0, 1, 2].map((k): Prop => ({ kind: 'star', key: `star:${k}`, x: 500 + k * 100, y: 300, size: 88, lit: k < 2, age: t - k * 12 })),
+    ];
+    for (let t = 0; t < 60; t++) view.sync(frame(t), t * 0.05, false);
+    expect(view.count).toBe(6);
+    view.sync([], 3, true);
+    view.sync(frame(70), 3.5, true);
+    expect(view.count).toBe(6);
+    expect(hasNaN(view.scene)).toBe(false);
   });
 });

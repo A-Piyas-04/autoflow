@@ -1,11 +1,16 @@
 import './home.css';
-import type { Save } from '../core/storage';
 import { LEVELS } from '../scenes/flow/levels';
 import type { FlowScene } from '../scenes/flow/scene';
 import { LOGO_AT } from '../three/homeview';
-import { esc } from './cards';
+import { esc } from './dom';
+import { bindSettings, settingsHtml } from './settings';
+import type { SettingsPort } from './settings';
 
 type Project = (x: number, y: number, z: number) => { x: number; y: number };
+
+/** Earned stars lit, the rest as outlines; read out as "2 of 3 stars". */
+const starRow = (n: number): string =>
+  `<span class="stars" aria-label="${n} of 3 stars">${'<i class="on">★</i>'.repeat(n)}${'<i>★</i>'.repeat(3 - n)}</span>`;
 
 const glitch = (text: string, cls = 'label'): string => `<span class="${cls}" data-text="${esc(text)}">${esc(text)}</span>`;
 
@@ -16,20 +21,24 @@ const glitch = (text: string, cls = 'label'): string => `<span class="${cls}" da
 export class HomeHud {
   readonly root = document.createElement('div');
   private readonly dock = document.createElement('div');
-  private seen = { phase: '', boot: -1, settings: false, left: '', top: '', leaving: false };
+  private seen = { phase: '', boot: -1, settings: false, confirm: false, left: '', top: '', leaving: false };
   private settings = false;
+  /** New game asks first when there is progress to lose. */
+  private confirm = false;
 
   constructor(
     private readonly scene: FlowScene,
-    private readonly save: Save,
+    private readonly settingsPort: SettingsPort,
     private readonly project: Project,
-    private readonly onOption: (id: keyof Save['options']) => void,
   ) {
     this.root.className = 'front';
     this.dock.className = 'dock';
     this.root.innerHTML = '<div class="scan"></div><div class="vignette"></div><div class="flash"></div>';
     this.root.appendChild(this.dock);
     this.root.addEventListener('click', (e) => this.click(e));
+    bindSettings(this.dock, settingsPort, () => {
+      this.seen.phase = '';
+    });
     this.root.addEventListener('pointerover', (e) => this.hover(e));
     window.addEventListener('pointermove', (e) => {
       if (this.scene.inFront()) this.scene.look((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
@@ -43,15 +52,24 @@ export class HomeHud {
   }
 
   private click(e: MouseEvent): void {
-    const t = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[data-home],[data-launch],[data-opt]') : null;
+    const t = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[data-home],[data-launch]') : null;
     if (!t) return;
     const s = this.scene;
     const d = t.dataset;
     if (d.launch) s.launch(Number(d.launch));
-    else if (d.opt === 'sound' || d.opt === 'reducedMotion' || d.opt === 'cbPalette') {
-      this.onOption(d.opt);
-      this.seen.phase = '';
-    } else if (d.home === 'start') s.launch(s.firstOpen());
+    else if (d.home === 'start') s.launch(s.firstOpen());
+    else if (d.home === 'new') {
+      if (this.solved() === 0 || this.confirm) {
+        this.confirm = false;
+        s.newGame();
+      } else {
+        this.confirm = true;
+        s.sound('select');
+      }
+    } else if (d.home === 'keep') {
+      this.confirm = false;
+      s.sound('select');
+    }
     else if (d.home === 'requests') {
       s.sound('select');
       s.toMap();
@@ -71,14 +89,18 @@ export class HomeHud {
     if (!front) return;
     const f = s.front;
     const p = s.run.phase;
-    if (p !== this.seen.phase || f.boot !== this.seen.boot || this.settings !== this.seen.settings) {
+    const fresh = p !== this.seen.phase || f.boot !== this.seen.boot;
+    if (fresh || this.settings !== this.seen.settings || this.confirm !== this.seen.confirm) {
+      // The entrance plays once per visit: a redraw the player asked for (a setting, a question) skips it.
+      this.root.classList.toggle('booted', !fresh);
       this.seen.phase = p;
       this.seen.boot = f.boot;
       this.seen.settings = this.settings;
+      this.seen.confirm = this.confirm;
       this.root.dataset.phase = p;
       this.dock.innerHTML = p === 'map' ? this.requests() : this.menu();
     }
-    this.root.classList.toggle('calm', this.save.options.reducedMotion);
+    this.root.classList.toggle('calm', this.settingsPort.options.reducedMotion);
     const leaving = f.leave > 0;
     if (leaving !== this.seen.leaving) this.root.classList.toggle('leaving', (this.seen.leaving = leaving));
     this.place();
@@ -98,29 +120,33 @@ export class HomeHud {
   private menu(): string {
     const s = this.scene;
     const next = s.firstOpen();
-    const solved = LEVELS.filter((_, i) => s.isDone(i)).length;
+    const solved = this.solved();
     const started = solved > 0;
-    const o = this.save.options;
-    const opt = (id: keyof Save['options'], label: string, on: string, off: string): string =>
-      `<button class="opt" data-opt="${id}" data-focus="settings"><span>${label}</span><b class="${o[id] ? 'on' : ''}">${o[id] ? on : off}</b></button>`;
     return '<p class="tag"><span>automation engineer // night shift</span></p>' +
       '<p class="lede">Gmail, WhatsApp and Telegram never stop. Small businesses drown in messages. You build the machine that answers them.</p>' +
       '<nav class="menu">' +
       `<button class="mi primary" data-home="start" data-focus="start">${glitch(started ? 'Continue' : 'Start')}` +
       `<span class="sub">Request ${next + 1}: ${esc(LEVELS[next].title)}</span></button>` +
+      `<button class="mi" data-home="new" data-focus="settings">${glitch('New game')}` +
+      '<span class="sub">From the first request, tutorial included</span></button>' +
+      (this.confirm ? '<div class="confirm"><p>This clears your solved requests. Your settings stay.</p>' +
+        '<button class="yes" data-home="new">Start over</button><button class="no" data-home="keep">Keep my progress</button></div>' : '') +
       `<button class="mi" data-home="requests" data-focus="requests">${glitch('Requests')}<span class="sub">${solved} of ${LEVELS.length} solved</span></button>` +
-      `<button class="mi" data-home="settings" data-focus="settings">${glitch('Settings')}<span class="sub">Sound, motion, colours</span></button>` +
-      (this.settings ? `<div class="opts">${opt('sound', 'Sound', 'On', 'Off')}${opt('reducedMotion', 'Motion', 'Reduced', 'Full')}` +
-        `${opt('cbPalette', 'Colour-blind colours', 'On', 'Off')}</div>` : '') +
+      `<button class="mi" data-home="settings" data-focus="settings">${glitch('Settings')}<span class="sub">Volume, guide tips, motion, colours</span></button>` +
+      (this.settings ? `<div class="opts" data-focus="settings">${settingsHtml(this.settingsPort.options)}</div>` : '') +
       '</nav>' +
       `<ol class="boot"><li>core online</li><li>gmail linked</li><li>whatsapp linked</li><li>telegram linked</li>` +
       `<li>${LEVELS.length - solved} requests waiting</li></ol><p class="keys">Press Enter to start</p>`;
   }
 
+  private solved(): number {
+    return LEVELS.filter((_, i) => this.scene.isDone(i)).length;
+  }
+
   private requests(): string {
     const s = this.scene;
     let html = `<button class="back" data-home="back" data-focus="settings">Back</button>${glitch('Requests', 'title')}` +
-      `<p class="lede">${LEVELS.filter((_, i) => s.isDone(i)).length} of ${LEVELS.length} solved. Each client has a problem. Pick one to fix.</p>`;
+      `<p class="lede">${this.solved()} of ${LEVELS.length} solved. Each client has a problem. Pick one to fix.</p>`;
     let last = '';
     LEVELS.forEach((l, i) => {
       if (l.client !== last) {
@@ -131,7 +157,7 @@ export class HomeHud {
       html += `<li style="--i:${i}"><button class="lv ${state}" data-launch="${i}" data-focus="level" ${state === 'locked' ? 'disabled' : ''}>` +
         `<span class="n">${String(i + 1).padStart(2, '0')}</span>${glitch(l.title, 'nm')}` +
         `<span class="kd">${l.type === 'fix' ? 'Bug hunt' : 'Build'}</span>` +
-        `<span class="st">${state === 'done' ? 'Solved' : state === 'open' ? 'Open' : 'Locked'}</span></button></li>`;
+        `<span class="st">${state === 'done' ? starRow(s.bestStars(i)) : state === 'open' ? 'Open' : 'Locked'}</span></button></li>`;
     });
     return html + '</ol>';
   }

@@ -1,15 +1,17 @@
 import type { Intent } from './scene';
 
 const LONG_PRESS_MS = 450;
-const LONG_PRESS_SLOP = 10;
+/** Screen pixels a finger may wander and still count as holding still. */
+const LONG_PRESS_SLOP = 12;
 
 const KEY_INTENTS: Record<string, Intent> = {
   r: { t: 'ROTATE' },
   c: { t: 'CYCLE' },
   x: { t: 'REMOVE' },
-  ' ': { t: 'RESTART' },
+  ' ': { t: 'ACTION' },
   enter: { t: 'RESTART' },
   escape: { t: 'BACK' },
+  p: { t: 'PAUSE' },
   m: { t: 'MUTE' },
   w: { t: 'ACTION' },
 };
@@ -36,8 +38,8 @@ export function attachInput(
     const p = toLogical(e.clientX, e.clientY);
     down = true;
     downAt = e.timeStamp;
-    downX = p.x;
-    downY = p.y;
+    downX = e.clientX;
+    downY = e.clientY;
     emit({ t: 'POINTER_DOWN', x: p.x, y: p.y, right: e.button === 2 });
   };
 
@@ -49,9 +51,11 @@ export function attachInput(
   const onUp = (e: PointerEvent) => {
     const p = toLogical(e.clientX, e.clientY);
     const held = e.timeStamp - downAt;
-    const moved = Math.abs(p.x - downX) + Math.abs(p.y - downY);
+    const moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
     down = false;
-    if (!multi && held > LONG_PRESS_MS && moved < LONG_PRESS_SLOP) {
+    // Long press is the touch screen's right-click. A mouse has a right button, and a slow
+    // mouse drag must never turn into a delete.
+    if (e.pointerType === 'touch' && !multi && held > LONG_PRESS_MS && moved < LONG_PRESS_SLOP) {
       emit({ t: 'POINTER_MOVE', x: p.x, y: p.y, down: false });
       emit({ t: 'REMOVE' });
       return;
