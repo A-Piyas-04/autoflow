@@ -41,6 +41,9 @@ cyberpunk, 3D, animated, with hover effects and sound.
 - The core is restrained, not a neon sign: the owner found full-strength additive glow
   painful. Keep its additive layers faint (rings, beam, glows under ~0.35 opacity), cool
   sky and muted violet, and let the app colours carry the only saturated hue.
+- Smooth and real over busy: a glass orb with a cut gem, steel rings, rounded pillars.
+  Streams plug into their own port on the orb, stacked in the apps' order, so no two wires
+  cross; two messages per stream at most. No scanline overlay on the title screen.
 - DOM: chamfered menu blades with a light sweep and a one-shot RGB jitter on the word
   (no sliced copies sliding up and down: the owner disliked that), typed tagline,
   scanlines, boot log. All of it turns off under reduced motion (`.calm` and the media

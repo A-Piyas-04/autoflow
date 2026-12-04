@@ -1,14 +1,11 @@
 /*
  * The title screen and request list, over the 3D machine room. This is the one place the
- * game is loud: a light sweep and a short signal glitch on hover, scanlines. In-level screens stay quiet.
+ * game is loud: a light sweep and a short signal glitch on hover, a slow light sweep. In-level screens stay quiet.
  * Every colour is a palette variable. `.calm` (reduced motion) turns every animation off.
  */
 .front { position: fixed; inset: 0; pointer-events: none; z-index: 6; font-family: var(--font); color: var(--text); }
 :where(.front) button { pointer-events: auto; font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
-.front .scan {
-  position: absolute; inset: 0; opacity: 0.5;
-  background: repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, var(--void) 45%, transparent) 2px 3px);
-}
+.front .scan { position: absolute; inset: 0; }
 .front .scan::after {
   content: ''; position: absolute; left: 0; right: 0; height: 22vh; top: -22vh;
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--cyan) 7%, transparent), transparent);

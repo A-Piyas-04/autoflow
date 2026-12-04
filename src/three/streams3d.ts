@@ -6,19 +6,19 @@ import { P } from '../art/palette';
 import { app } from '../scenes/flow/apps';
 import type { AppId } from '../scenes/flow/apps';
 import { col } from './colors';
-import { cyl, rbox, torus } from './geom';
+import { cyl, rbox, sph, torus } from './geom';
 import { hash } from './hometextures';
 import { mat } from './materials';
 import { model } from './models';
-import { CORE_Y } from './engine3d';
-import { glowTexture, pulseTexture } from './textures';
+import { CORE_Y, PORT_X } from './engine3d';
+import { glowTexture } from './textures';
 
 /** Where each app floats, relative to the core. Inputs on the left, actions on the right. */
 const STATIONS: readonly (readonly [AppId, number, number, number, 'in' | 'out'])[] = [
   ['mail', -4.1, 4.3, 0.9, 'in'], ['chat', -4.6, 2.9, 1.5, 'in'], ['messenger', -4.1, 1.5, 0.9, 'in'],
   ['sendEmail', 3.4, 4.4, 0.6, 'out'], ['crm', 3.9, 3.0, 1.2, 'out'], ['alert', 3.4, 1.6, 0.6, 'out'],
 ];
-const PER_STREAM = 5;
+const PER_STREAM = 2;
 
 type Station = { root: Group; icon: Object3D; ring: MeshBasicMaterial; dir: 'in' | 'out'; at: Vector3 };
 type Stream = { curve: CubicBezierCurve3; wire: MeshBasicMaterial; packets: Group[]; dir: 'in' | 'out' };
@@ -40,19 +40,22 @@ export class Streams3D {
   private readonly v = new Vector3();
 
   constructor() {
-    const core = new Vector3(0, CORE_Y, 0);
+    const order = { in: 0, out: 0 };
     STATIONS.forEach(([id, x, y, z, dir]) => {
       const st = this.station(id, x, y, z, dir);
-      const a = dir === 'in' ? st.at : core;
-      const b = dir === 'in' ? core : st.at;
-      const curve = new CubicBezierCurve3(a.clone(), new Vector3(a.x + (b.x - a.x) * 0.55, a.y, a.z + 0.6),
-        new Vector3(a.x + (b.x - a.x) * 0.45, b.y, b.z + 0.6), b.clone());
-      const map = pulseTexture().clone();
-      map.needsUpdate = true;
-      map.repeat.set(4, 1);
+      // Each app has its own port on the orb, stacked in the same order as the apps, so
+      // the wires fan in and out side by side and never cross.
+      const k = order[dir]++;
+      const port = new Vector3(dir === 'in' ? -PORT_X : PORT_X, CORE_Y + 0.42 - k * 0.42, 0.25);
+      const a = dir === 'in' ? st.at : port;
+      const b = dir === 'in' ? port : st.at;
+      const mid = (a.x + b.x) / 2;
+      const curve = new CubicBezierCurve3(a.clone(), new Vector3(mid, a.y, a.z), new Vector3(mid, b.y, b.z), b.clone());
       const wire = additive(app(id).colour(), 0.2);
-      wire.map = map;
-      this.group.add(new Mesh(new TubeGeometry(curve, 48, 0.03, 6), wire));
+      this.group.add(new Mesh(new TubeGeometry(curve, 64, 0.022, 10), wire));
+      const plug = new Mesh(sph(0.06, 16), mat(app(id).colour(), 'gloss', 0.4));
+      plug.position.copy(port);
+      this.group.add(plug);
       const packets: Group[] = [];
       for (let k = 0; k < PER_STREAM; k++) packets.push(this.packet(app(id).colour()));
       this.streams.push({ curve, wire, packets, dir });
@@ -104,8 +107,7 @@ export class Streams3D {
     });
     const flow = reduced ? 0.35 : clamp01((t - 40) / 16);
     this.streams.forEach((st, si) => {
-      st.wire.opacity = flow * (0.2 + energy * 0.1);
-      if (st.wire.map) st.wire.map.offset.x = -t * 0.02 * (0.6 + energy);
+      st.wire.opacity = flow * (0.16 + energy * 0.08);
       st.packets.forEach((pk, k) => this.packetAt(pk, st, si, k, t, energy, flow, reduced));
     });
   }
@@ -113,11 +115,11 @@ export class Streams3D {
   private packetAt(pk: Group, st: Stream, si: number, k: number, t: number, energy: number, flow: number, reduced: boolean): void {
     pk.visible = flow > 0.5;
     if (!pk.visible) return;
-    const speed = 0.006 * (0.6 + energy);
+    const speed = 0.0045 * (0.6 + energy);
     const u = reduced ? (k + 0.5) / PER_STREAM : (t * speed + k / PER_STREAM + hash(si) + (st.dir === 'out' ? 0.5 : 0)) % 1;
     st.curve.getPoint(u, this.v);
     pk.position.copy(this.v);
-    pk.scale.setScalar(Math.max(0.001, Math.sin(u * Math.PI)) * 1.1);
-    pk.rotation.set(0, reduced ? 0 : t * 0.05 + k, reduced ? 0 : Math.sin(t * 0.1 + k) * 0.4);
+    pk.scale.setScalar(Math.max(0.001, Math.min(1, Math.sin(u * Math.PI) * 3)));
+    pk.rotation.set(0, 0, 0);
   }
 }
