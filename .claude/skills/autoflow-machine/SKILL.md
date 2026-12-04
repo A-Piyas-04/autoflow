@@ -11,10 +11,11 @@ A machine is a **data row plus a draw function**. Never a new switch branch.
    `{ id, label, term, holdTicks, stamp, outputs, accepts, trayDefault, glitchable }`.
 2. Implement behaviour as a small pure function on that row if it needs more than
    hold-and-stamp (Gate: colour split. Bin: destroy. Dispatcher: resolve).
-3. Add `buildXxx(): Built` to `src/three/machines3d.ts` and register it in `BUILDERS`.
-   Parametric geometry from `three/geom.ts`, cached materials from `three/materials.ts`,
-   palette tokens only, about 35 lines. It returns `{ group, update(ctx) }`; `update`
-   animates idle / holding / faulty and allocates nothing.
+3. Model it in `blender/build_assets.py` (a function plus an entry in `BUILDERS`), facing
+   +z, base at y = 0, palette-named materials, animated parts named. Re-export the `.glb`.
+   Then add `buildXxx(): Built` to `src/three/machines3d.ts` using `staged('xxx')` and
+   `part()` / `own()` from `three/models.ts`, and register it in `BUILDERS`. It returns
+   `{ group, update(ctx) }`; `update` animates idle / holding / faulty and allocates nothing.
 4. Add its HUD icon to `MACHINE_ICON` in `src/ui/hud.ts`, and the first-encounter tooltip
    (max 9 words) in `src/data/terms.ts`.
 5. Add the machine to the wave table if it unlocks mid-run.

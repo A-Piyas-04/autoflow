@@ -11,8 +11,11 @@ a boxed desk toy photographed on a tabletop, not a flat vector diagram.
 ## Non-negotiable
 - Every colour comes from `src/art/palette.ts`, through `col()` for 3D or the injected
   `--token` CSS variables for the HUD. No hex literal outside the palette.
-- No asset files. Geometry is parametric (`three/geom.ts`), textures are painted to a
-  canvas at runtime (`three/label.ts`), sound is synthesised.
+- Machines, fixtures and parcels are Blender models from `blender/build_assets.py`
+  (exported to `public/models/autoflow.glb`); set dressing is parametric (`three/geom.ts`).
+  Textures are painted to a canvas at runtime (`three/label.ts`), sound is synthesised.
+- Every machine is a real object you can name on sight (robot, filing cabinet, bookshelf,
+  alarm clock, desk with stamp, paper-plane launcher, bin, mailbox, delivery van).
 - Six finishes only: `plastic`, `gloss`, `matte`, `rubber`, `glass`, `metal`.
 - Corner radii are generous — nothing in this world has a sharp edge.
 - One world unit is one grid cell. Machines model facing `+z`, base at `y = 0`, and stay

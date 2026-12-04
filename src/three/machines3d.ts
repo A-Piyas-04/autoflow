@@ -23,7 +23,7 @@ function buildBelt(): Built {
   const tex = beltTex;
   const top = new Mesh(plane(0.96, 0.66), beltMat);
   top.rotation.x = -Math.PI / 2;
-  top.position.y = 0.13;
+  top.position.y = 0.145;
   top.receiveShadow = true;
   const frame = solid(rbox(0.98, 0.14, 0.72, 0.06), mat(P.slate900, 'rubber'), 0, 0.07, 0);
   // Side rails run along the direction of travel, so a belt reads as a belt from above
@@ -34,13 +34,19 @@ function buildBelt(): Built {
     r.rotation.x = Math.PI / 2;
     return r;
   });
-  const g = group(contactShadow(0.62, 0.004), frame, top, ...rails, ...rollers);
+  // Built running along +x; turned so it runs along +z like every other machine, or the
+  // chevrons point a quarter-turn away from where the parcels actually go.
+  const body = group(frame, top, ...rails, ...rollers);
+  body.rotation.y = -Math.PI / 2;
+  const g = group(contactShadow(0.62, 0.004), body);
   return {
     group: g,
     update: (c) => {
       tex.offset.x = -c.belt * 0.5;
-      rollers[0].rotation.z = -c.belt * TAU;
-      rollers[1].rotation.z = -c.belt * TAU;
+      // The rollers lie along z after their x tip; Euler XYZ applies y first, so a y
+      // turn spins each one about its own axis instead of swinging it across the belt.
+      rollers[0].rotation.y = -c.belt * TAU;
+      rollers[1].rotation.y = -c.belt * TAU;
     },
   };
 }

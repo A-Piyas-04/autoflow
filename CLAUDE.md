@@ -23,9 +23,16 @@ area.
 - **One runtime dependency: `three`.** Nothing else. No React, Vue, Svelte, Tailwind,
   Redux, lodash, howler, GSAP, no physics engine, no post-processing stack. Dev deps are
   `typescript`, `vite`, `vitest`, `@types/node`, `@types/three`.
-- **No asset files, still.** No image, audio, video, model or font files in the repo. Every
-  mesh is built from parametric geometry, every texture is painted onto a canvas at
-  runtime, every sound is synthesised with the Web Audio API.
+- **One asset file: `public/models/autoflow.glb`, built by Blender from a script.** The
+  owner asked for Blender-made models. `blender/build_assets.py` (helpers in
+  `blender/kit.py`) builds every machine, the mailbox, the van, the crate and the envelope;
+  rebuild with `F:bbblender.exe --background --factory-startup --python
+  blender/build_assets.py [-- preview.png]`. Never hand-edit the `.glb`: change the script
+  and re-export. Materials in it are named `token.finish[.glow]` and `three/models.ts`
+  swaps them for palette materials, so colour still comes only from `palette.ts`. Named
+  parts (`agent_eyeL`) are what `machines3d.ts` animates. Everything else stays
+  procedural: no image, audio, video or font files, textures painted at runtime, sound
+  synthesised.
 - TypeScript strict. No `any`, no non-null `!` assertions, no `as unknown as` in `src/`.
 - No story, no dialogue, no cutscenes, no tutorial screens, no narrative characters.
 
@@ -47,8 +54,8 @@ area.
 
 ## 3D conventions (`src/three/**`)
 - **One world unit is one grid cell.** The board is centred on the origin, `y` is up, the
-  camera looks down the `+z` axis. Machines are modelled facing `+z` and rotated by
-  `FACE[dir]`.
+  camera looks down the `+z` axis. Machines are modelled facing `+z` (in Blender: `-Y`) and rotated by
+  `FACE[dir]`; each base carries a white arrow showing where work leaves.
 - **Everything stands on the floor.** `LAYOUT.floorY` is the one floor height. Furniture
   legs are sized from it, props are positioned at it, and nothing hovers or sinks.
 - **Cameras are solved, not guessed.** A mode declares a `Shot` in `three/shots.ts` — a
