@@ -42,6 +42,10 @@ export class Play {
   /** Which customer the trace view follows, by case number. */
   focus: number | null = null;
   seed: number;
+  /** How far the player is in the campaign: decides which parts of the screen are shown yet. */
+  stage = 99;
+  /** The lesson on this floor is over: a shift has been run, or the player said no thanks. */
+  schooled = false;
   probing = false;
   listen: (e: PlayEvent) => void = () => undefined;
   readonly history = new History();
@@ -85,15 +89,15 @@ export class Play {
   private apply(e: Edit, cue: Extract<PlayEvent, { k: 'cue' }>['name']): boolean {
     if (!e.ok) return this.refuse(e.why);
     const cost = G.capital(e.graph);
-    if (cost > this.budget && cost > this.spent) return this.refuse(`Not enough budget: ${cost - this.budget} CR short.`);
+    if (cost > this.budget && cost > this.spent) return this.refuse(`${cost - this.budget} coins short.`);
     if (this.mode === 'test' || this.mode === 'incident') this.stop();
     if (this.mode === 'operate' && this.sim) {
       if (!this.paused) {
         this.paused = true;
-        this.say('Paused, so you can change the floor.');
+        this.say('Paused. Change what you like.');
       }
       if (this.disturbs(e.graph)) {
-        this.ask('Restart the shift?', 'Messages are inside what you are changing. The shift starts again from the beginning, at no cost.', 'Change and restart', () => {
+        this.ask('Restart the shift?', 'There are letters inside. The shift starts over, for free.', 'Restart', () => {
           this.commit(e.graph, cue);
           this.operate();
         });
@@ -138,7 +142,7 @@ export class Play {
   connect(from: number, port: PortId, to: number): boolean {
     const copies = G.edgesFrom(this.graph, from, port).length;
     const ok = this.apply(G.connect(this.graph, from, port, to), 'wire');
-    if (ok && copies === 1) this.say('This exit now feeds two machines. Each one gets its own copy of every message.');
+    if (ok && copies === 1) this.say('Two wires on one exit: each gets a copy.');
     return ok;
   }
   remove(sel: Selection): boolean {
@@ -168,7 +172,7 @@ export class Play {
       if (g) this.commit(g, 'undo', false);
     };
     if (this.mode !== 'operate') go();
-    else if (this.disturbs(peek)) this.ask('Restart the shift?', 'Messages are inside what this would change. The shift starts again from the beginning, at no cost.', 'Change and restart', () => { go(); this.operate(); });
+    else if (this.disturbs(peek)) this.ask('Restart the shift?', 'There are letters inside. The shift starts over, for free.', 'Restart', () => { go(); this.operate(); });
     else {
       this.paused = true;
       go();
@@ -249,6 +253,7 @@ export class Play {
   private finish(sim: Sim): void {
     const run: Finished = { mode: this.mode, graph: this.graph, sim, report: gradeRun(this.graph, sim.sc, sim.s, this.mission?.targets ?? NO_TARGETS), probe: this.probing };
     this.last = run;
+    if (this.mode === 'operate') this.schooled = true;
     if (this.mode === 'test' && !this.probing) this.tested = run.report.handled.ok === run.report.handled.of;
     this.stop();
     if (run.probe) this.focus = 0;

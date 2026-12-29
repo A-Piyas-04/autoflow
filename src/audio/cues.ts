@@ -1,52 +1,53 @@
 import type { MachineType, SimEvent } from '../core/types';
-import type { Mixer } from './mixer';
+import type { Bus, Mixer } from './mixer';
 
 export type Cue =
   | 'hover' | 'click' | 'pick' | 'place' | 'wire' | 'cut' | 'undo' | 'refuse' | 'upgrade' | 'run' | 'pause' | 'open' | 'close'
-  | 'deliver' | 'fail' | 'crowd' | 'event' | 'victory' | 'medal' | 'short' | 'coin';
+  | 'deliver' | 'fail' | 'crowd' | 'event' | 'victory' | 'medal' | 'short' | 'coin' | 'reveal';
 
 type Play = (m: Mixer, t: number) => void;
-const note = (n: number): number => 220 * 2 ** (n / 12);
+/** Steps of the five-note scale the music is written in, from middle F. Every sound is in tune with it. */
+const SCALE = [0, 2, 4, 7, 9] as const;
+const step = (n: number): number => 349.23 * 2 ** (Math.floor(n / 5) + SCALE[((n % 5) + 5) % 5] / 12);
 
-/** Every effect is made here from tones and brushed noise: no sound files. */
+/** A soft struck note, like a wooden bar. */
+const bar = (m: Mixer, t: number, n: number, gain: number, ring = 0.32, bus: Bus = 'sfx'): void => {
+  m.tone(t, { f: step(n), dur: ring, gain, bus });
+  m.tone(t, { f: step(n) * 3, dur: ring * 0.3, gain: gain * 0.12, bus });
+};
+/** A dull knock: a thing being put down. */
+const knock = (m: Mixer, t: number, f: number, gain: number, dur = 0.12, bus: Bus = 'sfx'): void => m.tone(t, { f, to: f * 0.55, dur, gain, bus });
+
+/** Every effect is a few soft tones: no sound files, and no hiss. */
 const CUES: Record<Cue, { gap: number; dur: number; important?: boolean; play: Play }> = {
-  hover: { gap: 70, dur: 0.04, play: (m, t) => m.brush(t, { f: 2600, dur: 0.018, gain: 0.05 }) },
-  click: { gap: 40, dur: 0.06, important: true, play: (m, t) => { m.brush(t, { f: 1700, dur: 0.03, gain: 0.2 }); m.tone(t, { f: 420, to: 300, dur: 0.05, gain: 0.1, type: 'triangle' }); } },
-  pick: { gap: 40, dur: 0.08, important: true, play: (m, t) => { m.tone(t, { f: 340, to: 460, dur: 0.07, gain: 0.16, type: 'triangle' }); m.brush(t, { f: 2100, dur: 0.02, gain: 0.12 }); } },
-  place: { gap: 60, dur: 0.24, important: true, play: (m, t) => { m.tone(t, { f: 128, to: 58, dur: 0.2, gain: 0.55 }); m.brush(t, { f: 420, dur: 0.09, gain: 0.4, q: 0.8 }); m.brush(t + 0.045, { f: 1900, dur: 0.03, gain: 0.1 }); } },
-  wire: { gap: 60, dur: 0.2, important: true, play: (m, t) => { m.brush(t, { f: 2500, dur: 0.02, gain: 0.32 }); m.tone(t + 0.02, { f: 180, to: 120, dur: 0.1, gain: 0.35, type: 'triangle' }); m.tone(t + 0.05, { f: note(19), dur: 0.14, gain: 0.07 }); } },
-  cut: { gap: 60, dur: 0.16, important: true, play: (m, t) => { m.brush(t, { f: 1500, dur: 0.05, gain: 0.25 }); m.tone(t, { f: 300, to: 130, dur: 0.12, gain: 0.18, type: 'triangle' }); } },
-  undo: { gap: 60, dur: 0.12, important: true, play: (m, t) => { m.tone(t, { f: 420, to: 280, dur: 0.1, gain: 0.16, type: 'triangle' }); m.brush(t, { f: 900, dur: 0.05, gain: 0.1 }); } },
-  refuse: { gap: 180, dur: 0.18, important: true, play: (m, t) => { m.tone(t, { f: 170, to: 150, dur: 0.08, gain: 0.24, type: 'triangle' }); m.tone(t + 0.09, { f: 140, to: 125, dur: 0.09, gain: 0.22, type: 'triangle' }); } },
-  upgrade: { gap: 100, dur: 0.6, important: true, play: (m, t) => { [0, 5, 9, 12].forEach((n, i) => m.tone(t + i * 0.07, { f: note(n), dur: 0.26, gain: 0.13, type: 'triangle' })); m.brush(t, { f: 700, dur: 0.24, gain: 0.16 }); m.tone(t + 0.3, { f: 110, to: 70, dur: 0.18, gain: 0.34 }); } },
-  run: { gap: 100, dur: 0.6, important: true, play: (m, t) => { m.tone(t, { f: 82, to: 165, dur: 0.5, gain: 0.26, type: 'triangle', attack: 0.12 }); m.brush(t + 0.05, { f: 500, dur: 0.3, gain: 0.1 }); m.tone(t + 0.34, { f: note(12), dur: 0.24, gain: 0.09 }); } },
-  pause: { gap: 100, dur: 0.3, important: true, play: (m, t) => m.tone(t, { f: 180, to: 90, dur: 0.24, gain: 0.22, type: 'triangle' }) },
-  open: { gap: 60, dur: 0.14, important: true, play: (m, t) => { m.brush(t, { f: 800, dur: 0.09, gain: 0.13 }); m.tone(t, { f: 260, to: 360, dur: 0.1, gain: 0.08, type: 'triangle' }); } },
-  close: { gap: 60, dur: 0.12, important: true, play: (m, t) => { m.brush(t, { f: 600, dur: 0.07, gain: 0.11 }); m.tone(t, { f: 340, to: 240, dur: 0.09, gain: 0.08, type: 'triangle' }); } },
-  deliver: { gap: 130, dur: 0.24, play: (m, t) => { m.tone(t, { f: note(12 + [0, 3, 7, 10][Math.floor(t * 3) % 4]), dur: 0.2, gain: 0.075 }); m.brush(t, { f: 3000, dur: 0.02, gain: 0.05 }); } },
-  fail: { gap: 700, dur: 0.24, important: true, play: (m, t) => { m.tone(t, { f: 208, to: 165, dur: 0.18, gain: 0.17, type: 'triangle' }); m.brush(t, { f: 380, dur: 0.1, gain: 0.16, q: 4 }); } },
-  crowd: { gap: 5000, dur: 0.5, important: true, play: (m, t) => { m.tone(t, { f: note(3), dur: 0.14, gain: 0.1, type: 'triangle' }); m.tone(t + 0.22, { f: note(3), dur: 0.14, gain: 0.08, type: 'triangle' }); } },
-  event: { gap: 600, dur: 0.6, important: true, play: (m, t) => { m.tone(t, { f: note(7), dur: 0.32, gain: 0.13 }); m.tone(t + 0.16, { f: note(2), dur: 0.4, gain: 0.12 }); } },
-  victory: { gap: 1000, dur: 2.4, important: true, play: (m, t) => { [[0, 0], [0.12, 4], [0.24, 7], [0.4, 12], [0.4, 16], [0.4, 7]].forEach(([d, n]) => m.tone(t + d, { f: note(n), dur: d < 0.3 ? 0.5 : 1.8, gain: 0.12, type: 'triangle', attack: 0.02, cut: 2200 })); m.tone(t + 0.4, { f: note(-12), dur: 1.6, gain: 0.2, attack: 0.03 }); } },
-  medal: { gap: 100, dur: 0.6, important: true, play: (m, t) => { m.tone(t, { f: note(19), dur: 0.5, gain: 0.1 }); m.tone(t + 0.05, { f: note(24), dur: 0.5, gain: 0.07 }); m.brush(t, { f: 4000, dur: 0.05, gain: 0.08 }); } },
-  short: { gap: 1000, dur: 0.9, important: true, play: (m, t) => { m.tone(t, { f: note(3), dur: 0.36, gain: 0.14, type: 'triangle' }); m.tone(t + 0.22, { f: note(-2), dur: 0.6, gain: 0.14, type: 'triangle' }); } },
-  coin: { gap: 60, dur: 0.2, important: true, play: (m, t) => { m.tone(t, { f: 1250, dur: 0.12, gain: 0.05 }); m.tone(t + 0.06, { f: 1680, dur: 0.14, gain: 0.05 }); } },
+  hover: { gap: 80, dur: 0.05, play: (m, t) => bar(m, t, 5, 0.018, 0.07) },
+  click: { gap: 40, dur: 0.1, important: true, play: (m, t) => { knock(m, t, 300, 0.2, 0.06); bar(m, t, 3, 0.05, 0.1); } },
+  pick: { gap: 40, dur: 0.12, important: true, play: (m, t) => { bar(m, t, 2, 0.1, 0.14); bar(m, t + 0.045, 4, 0.08, 0.16); } },
+  place: { gap: 60, dur: 0.3, important: true, play: (m, t) => { knock(m, t, 150, 0.55, 0.2); knock(m, t, 420, 0.12, 0.05); bar(m, t + 0.05, 0, 0.09, 0.3); } },
+  wire: { gap: 60, dur: 0.3, important: true, play: (m, t) => { knock(m, t, 520, 0.16, 0.05); bar(m, t + 0.02, 3, 0.12, 0.25); bar(m, t + 0.09, 5, 0.12, 0.35); } },
+  cut: { gap: 60, dur: 0.2, important: true, play: (m, t) => { bar(m, t, 3, 0.1, 0.14); bar(m, t + 0.06, 1, 0.1, 0.2); } },
+  undo: { gap: 60, dur: 0.16, important: true, play: (m, t) => { bar(m, t, 4, 0.08, 0.12); bar(m, t + 0.05, 2, 0.08, 0.14); } },
+  refuse: { gap: 180, dur: 0.24, important: true, play: (m, t) => { knock(m, t, 190, 0.3, 0.1); knock(m, t + 0.1, 160, 0.3, 0.13); } },
+  upgrade: { gap: 100, dur: 0.7, important: true, play: (m, t) => { [0, 2, 3, 5, 7].forEach((n, i) => bar(m, t + i * 0.065, n, 0.12, 0.4)); knock(m, t, 130, 0.3, 0.2); } },
+  run: { gap: 100, dur: 0.6, important: true, play: (m, t) => { [0, 3, 5].forEach((n, i) => bar(m, t + i * 0.09, n, 0.13, 0.45)); knock(m, t, 120, 0.3, 0.22); } },
+  pause: { gap: 100, dur: 0.3, important: true, play: (m, t) => { bar(m, t, 3, 0.1, 0.2); bar(m, t + 0.09, 0, 0.12, 0.35); } },
+  open: { gap: 60, dur: 0.16, important: true, play: (m, t) => { bar(m, t, 1, 0.07, 0.12); bar(m, t + 0.05, 3, 0.07, 0.18); } },
+  close: { gap: 60, dur: 0.16, important: true, play: (m, t) => { bar(m, t, 3, 0.07, 0.12); bar(m, t + 0.05, 1, 0.07, 0.16); } },
+  reveal: { gap: 120, dur: 0.5, important: true, play: (m, t) => { [3, 5, 7].forEach((n, i) => bar(m, t + i * 0.08, n, 0.1, 0.4)); } },
+  deliver: { gap: 150, dur: 0.3, play: (m, t) => bar(m, t, 5 + [0, 2, 3, 1][Math.floor(t * 3) % 4], 0.06, 0.35) },
+  fail: { gap: 900, dur: 0.3, important: true, play: (m, t) => { knock(m, t, 260, 0.16, 0.14); knock(m, t + 0.12, 200, 0.16, 0.18); } },
+  crowd: { gap: 5000, dur: 0.6, important: true, play: (m, t) => { [3, 3, 5].forEach((n, i) => bar(m, t + i * 0.14, n, 0.12, 0.3)); } },
+  event: { gap: 600, dur: 0.7, important: true, play: (m, t) => { bar(m, t, 6, 0.12, 0.4); bar(m, t + 0.18, 4, 0.12, 0.5); } },
+  victory: { gap: 1000, dur: 2.2, important: true, play: (m, t) => { [0, 2, 3, 5, 7, 8, 10].forEach((n, i) => bar(m, t + i * 0.085, n, 0.12, 0.6 + i * 0.12)); [0, 3, 5, 7].forEach((n) => bar(m, t + 0.72, n, 0.09, 1.5)); knock(m, t + 0.72, 110, 0.35, 0.4); } },
+  medal: { gap: 100, dur: 0.9, important: true, play: (m, t) => { [10, 12, 15].forEach((n, i) => bar(m, t + 0.9 + i * 0.09, n, 0.06, 0.7)); } },
+  short: { gap: 1000, dur: 0.9, important: true, play: (m, t) => { bar(m, t, 3, 0.12, 0.35); bar(m, t + 0.2, 1, 0.12, 0.35); bar(m, t + 0.4, 0, 0.12, 0.7); } },
+  coin: { gap: 60, dur: 0.3, important: true, play: (m, t) => { bar(m, t, 8, 0.08, 0.14); bar(m, t + 0.07, 10, 0.08, 0.35); } },
 };
 
-/** The small sound each machine makes when it finishes a job. */
-const VOICE: Partial<Record<MachineType, Play>> = {
-  crm: (m, t) => { m.brush(t, { f: 900, dur: 0.05, gain: 0.13 }); m.tone(t + 0.04, { f: 190, to: 140, dur: 0.07, gain: 0.14, type: 'triangle' }); },
-  email: (m, t) => m.brush(t, { f: 2200, dur: 0.09, gain: 0.08, q: 0.7 }),
-  classify: (m, t) => m.tone(t, { f: 380, to: 520, dur: 0.12, gain: 0.05 }),
-  extract: (m, t) => m.tone(t, { f: 700, to: 900, dur: 0.05, gain: 0.035 }),
-  alert: (m, t) => { m.tone(t, { f: 1046, dur: 0.34, gain: 0.05 }); m.tone(t, { f: 2100, dur: 0.18, gain: 0.02 }); },
-  reply: (m, t) => m.tone(t, { f: 460, to: 640, dur: 0.08, gain: 0.07 }),
-  review: (m, t) => m.brush(t, { f: 300, dur: 0.07, gain: 0.26, q: 0.8 }),
-  check: (m, t) => m.brush(t, { f: 1300, dur: 0.02, gain: 0.07 }),
-  filter: (m, t) => m.brush(t, { f: 1600, dur: 0.03, gain: 0.07 }),
-  dedup: (m, t) => m.tone(t, { f: 300, to: 260, dur: 0.05, gain: 0.07, type: 'triangle' }),
-};
-const MACHINE_GAP = 150;
+/** Each kind of machine has its own note when it finishes a job, so a busy floor makes a pattern. */
+const VOICE: Partial<Record<MachineType, number>> = { extract: 3, check: 4, filter: 2, blacklist: 1, classify: 6, review: -2, email: 5, crm: 0, alert: 8, reply: 7, dedup: 1, retry: -1, memory: 2 };
+const MACHINE_GAP = 240;
+const FLOOR_GAP = 90;
 
 export class Cues {
   private readonly last = new Map<string, number>();
@@ -66,16 +67,18 @@ export class Cues {
     c.play(this.mixer, ctx.currentTime + 0.004);
   }
 
-  /** Turns what the simulation did into sound, at most one per machine every 150 ms. */
+  private machine(id: number, type: MachineType | null): void {
+    const n = type ? VOICE[type] : undefined;
+    const ctx = this.mixer.ctx;
+    if (n === undefined || !ctx || !this.mixer.live || !this.due('m' + id, MACHINE_GAP) || !this.due('floor', FLOOR_GAP) || !this.mixer.claim(false, 0.2)) return;
+    bar(this.mixer, ctx.currentTime + 0.004, n, 0.055, 0.2, 'ambience');
+  }
+
+  /** Turns what the simulation did into sound, sparingly. */
   react(e: SimEvent, typeOf: (id: number) => MachineType | null): void {
     if (e.k === 'effect') this.play(e.wanted ? 'deliver' : 'fail');
     else if (e.k === 'fail' || e.k === 'lost') this.play('fail');
     else if (e.k === 'service') this.play('event');
-    else if (e.k === 'done') {
-      const type = typeOf(e.machine);
-      const voice = type ? VOICE[type] : undefined;
-      const ctx = this.mixer.ctx;
-      if (voice && ctx && this.mixer.live && this.due('m' + e.machine, MACHINE_GAP) && this.mixer.claim(false, 0.12)) voice(this.mixer, ctx.currentTime + 0.004);
-    }
+    else if (e.k === 'done') this.machine(e.machine, typeOf(e.machine));
   }
 }

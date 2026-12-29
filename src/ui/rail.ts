@@ -3,15 +3,14 @@ import type { Problem } from '../core/judge';
 import type { Play } from '../game/play';
 import type { SandboxTraffic } from '../persistence/schema';
 import { button, choices, slider } from './button';
-import { forecast } from './chart';
-import { Part, h, secs } from './dom';
+import { Part, h } from './dom';
 import { icon } from './icons';
 import { inspector, list } from './inspector';
 import type { Live } from './inspector';
 import type { RailTab, Shell } from './shell';
 import { TraceView } from './trace';
 
-const TABS: readonly (readonly [RailTab, string])[] = [['ops', 'Operations'], ['machine', 'Machine'], ['trace', 'Trace']];
+const TABS: readonly (readonly [RailTab, string])[] = [['ops', 'Floor'], ['machine', 'Machine'], ['trace', 'Customers']];
 
 /** Groups the same trouble: "Omar never got the welcome email" and nine others like it. */
 export function grouped(list: readonly Problem[]): { p: Problem; n: number }[] {
@@ -57,17 +56,9 @@ export class Rail extends Part {
 
   private operations(p: Play, live: Live): (Node | null)[] {
     return [
-      p.workspace && !p.running ? this.generator(p.workspace.traffic) : p.mission && !p.sim ? this.expected(p) : null,
+      p.workspace && !p.running ? this.generator(p.workspace.traffic) : null,
       this.verdict(p), list(this.sh, p, live), p.running ? null : this.site(p),
     ];
-  }
-
-  private expected(p: Play): HTMLElement | null {
-    const m = p.mission;
-    if (!m) return null;
-    const sc = p.scenario();
-    return h('section', { class: 'block' }, h('h4', {}, 'Expected messages per minute'), forecast(sc.demand, null),
-      ...sc.events.filter((e) => e.kind !== 'surge').map((e) => h('p', { class: 'warnline' }, icon('warn', 16), `${e.label}, ${secs(e.to - e.from)}, starting at ${secs(e.from)}`)));
   }
 
   /** What the last run showed, worst first. */
@@ -75,22 +66,22 @@ export class Rail extends Part {
     const last = p.last;
     if (!last || last.probe || p.sim) return null;
     const { report } = last;
-    const what = last.mode === 'test' ? 'Test batch' : 'Last shift';
+    const what = last.mode === 'test' ? 'Test' : 'Last day';
     const groups = grouped(report.problems).slice(0, 4);
     return h('section', { class: 'block' }, h('h4', {}, `${what}: ${report.handled.ok} of ${report.handled.of} handled`),
       ...groups.map((g) => h('div', { class: 'trouble' }, h('b', {}, g.p.text + (g.n > 1 ? `, and ${g.n - 1} more` : '')), h('p', {}, g.p.cause),
-        button({ label: 'Follow this message', k: `tr-${g.p.root}-${g.p.kind}`, cls: 'link', act: () => { p.focus = g.p.root; this.sh.showRail('trace'); } }))),
-      groups.length === 0 ? h('p', { class: 'fine' }, icon('check', 16), 'Everyone got exactly what they needed.') : null,
-      this.sh.game.outcome && last.mode === 'operate' ? button({ icon: 'chart', label: 'Open the shift report', k: 'rep', act: () => this.sh.game.setCover('results') }) : null);
+        button({ label: 'See what happened', k: `tr-${g.p.root}-${g.p.kind}`, cls: 'link', act: () => { p.focus = g.p.root; this.sh.showRail('trace'); } }))),
+      groups.length === 0 ? h('p', { class: 'fine' }, icon('check', 16), 'Everyone got what they needed.') : null,
+      this.sh.game.outcome && last.mode === 'operate' ? button({ icon: 'chart', label: 'Open the result', k: 'rep', act: () => this.sh.game.setCover('results') }) : null);
   }
 
   private site(p: Play): HTMLElement {
     const next = FLOOR_SIZES[p.graph.floor + 1];
     const more = p.graph.floor < p.maxFloor && next;
     return h('section', { class: 'block acts' },
-      more ? button({ icon: 'grow', label: `Bigger floor, ${FLOOR_PRICE} CR`, k: 'grow', title: `Grow to ${next[0]} by ${next[1]} tiles`, off: p.left < FLOOR_PRICE ? 'Not enough budget' : false, act: () => { p.expand(); } }) : null,
+      more ? button({ icon: 'grow', label: `Bigger floor · ${FLOOR_PRICE}`, k: 'grow', title: `Grow to ${next[0]} by ${next[1]} tiles`, off: p.left < FLOOR_PRICE ? `${FLOOR_PRICE - p.left} coins short` : false, act: () => { p.expand(); } }) : null,
       button({ icon: 'plan', label: 'Blueprints', k: 'plans', act: () => this.sh.plans() }),
-      button({ icon: 'trash', label: 'Clear floor', k: 'clear', cls: 'danger', act: () => this.sh.ask('Clear the floor?', 'Everything you placed goes back to the shelf at full price. Undo brings it back.', 'Clear floor', () => p.clear(), true) }));
+      button({ icon: 'trash', label: 'Clear floor', k: 'clear', cls: 'danger', act: () => this.sh.ask('Clear the floor?', 'You get all your coins back. Undo is possible.', 'Clear it', () => p.clear(), true) }));
   }
 
   /** The sandbox's own weather machine. */

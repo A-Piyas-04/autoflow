@@ -11,7 +11,10 @@ const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (
 
 /** One keyboard map. Shortcuts stay out of the way of text fields, lists and dialogs. */
 export function bindKeys(sh: Shell, modals: Modals, input: FloorInput, tray: Tray): void {
+  // Focus rings belong to people who use the keyboard: they appear with the first key.
+  window.addEventListener('pointerdown', () => delete document.documentElement.dataset.keys, { capture: true });
   window.addEventListener('keydown', (e) => {
+    document.documentElement.dataset.keys = '';
     if (e.key === 'Escape') {
       if (escape(sh, modals, input)) e.preventDefault();
       return;
@@ -68,7 +71,7 @@ function floorKey(sh: Shell, p: Play, input: FloorInput, tray: Tray, e: Keyboard
   const arrow = ARROWS[e.key];
   if (arrow) return input.step(...arrow), true;
   if (e.key === 'Enter' && !onButton) return input.confirm(), true;
-  if (e.key === ' ' && !onButton) return p.running ? p.togglePause() : p.operate(), true;
+  if (e.key === ' ' && !onButton) return p.running ? p.togglePause() : sh.shows('open') && p.operate(), true;
   if (/^[1-9]$/.test(e.key)) {
     const type = tray.shown[Number(e.key) - 1];
     if (type) tray.pick(type);
@@ -76,7 +79,7 @@ function floorKey(sh: Shell, p: Play, input: FloorInput, tray: Tray, e: Keyboard
   }
   const sel = p.selection?.kind === 'machine' ? p.selection.id : null;
   switch (e.key.toLowerCase()) {
-    case 't': if (!p.running) p.test(); return true;
+    case 't': if (!p.running && sh.shows('test')) p.test(); return true;
     case 'p': sh.pause(); return true;
     case 'f': sh.frame(); return true;
     case 'r': if (sel !== null) p.rotate(sel); return true;
@@ -92,7 +95,7 @@ function floorKey(sh: Shell, p: Play, input: FloorInput, tray: Tray, e: Keyboard
 function startWire(sh: Shell, p: Play, id: number | null): boolean {
   const m = id === null ? undefined : machineOf(p.graph, id);
   if (!m) {
-    sh.say('Choose a machine first, then press C to start a wire.', 'bad');
+    sh.say('Choose a machine first, then press C.', 'bad');
     return true;
   }
   const ports = def(m.type).ports;

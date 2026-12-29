@@ -8,6 +8,22 @@ import { h } from './dom';
 
 type Tag = { el: HTMLElement; name: HTMLElement; load: HTMLElement; ports: HTMLElement[]; key: string };
 
+const LINE = 19;
+/**
+ * Zoomed out, exits sit closer together than their names are tall: move down to a free line.
+ * `taken` holds x, y pairs. Every move goes down by at least one pixel, so this always ends,
+ * also when `y + LINE - y` comes out a hair under LINE.
+ */
+export function freeLine(taken: readonly number[], x: number, from: number): number {
+  let y = from;
+  for (let i = 0; i < taken.length; i += 2) {
+    if (Math.abs(taken[i] - x) > 64 || Math.abs(taken[i + 1] - y) >= LINE - 1) continue;
+    y = taken[i + 1] + LINE;
+    i = -2;
+  }
+  return y;
+}
+
 /** Names and exit labels pinned to the machines, in screen space so they stay readable. */
 export class Labels {
   readonly el = h('div', { class: 'labels', aria: { hidden: true } });
@@ -67,20 +83,9 @@ export class Labels {
       const s = outputSpot(m, def(m.type).ports[i]);
       const q = portPoint(play.graph, m, s);
       stage.project(q.x + (s.at.fx > 0.7 ? 0.2 : 0), 0.1, q.z + (s.at.fz > 0.7 ? 0.2 : 0), this.at);
-      const y = this.clear(this.at.x, this.at.y);
+      const y = freeLine(this.taken, this.at.x, this.at.y);
       this.taken.push(this.at.x, y);
       el.style.transform = `translate(${Math.round(this.at.x + 4)}px, ${Math.round(y)}px) translate(0, -50%)`;
     });
-  }
-
-  /** Zoomed out, exits sit closer together than their names are tall: move down to a free line. */
-  private clear(x: number, from: number): number {
-    let y = from;
-    for (let i = 0; i < this.taken.length; i += 2) {
-      if (Math.abs(this.taken[i] - x) > 64 || Math.abs(this.taken[i + 1] - y) >= 19) continue;
-      y = this.taken[i + 1] + 19;
-      i = -2;
-    }
-    return y;
   }
 }

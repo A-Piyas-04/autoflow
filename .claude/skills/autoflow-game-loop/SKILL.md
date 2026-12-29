@@ -5,7 +5,9 @@ description: Implement or change AUTOFLOW's simulation, fixed-tick loop, play se
 # AUTOFLOW loop and simulation
 
 `main.ts` runs one `requestAnimationFrame` loop: `play.advance(dt)` → view `sync(alpha)` →
-render → slow work (interface at 8 Hz, autosave, music, resolution scaling).
+resolution scaling → render → slow work (interface at 8 Hz, autosave, music mood).
+Resolution must change before the render: resizing empties the canvas, and doing it after
+shows a black frame.
 
 ## Rules
 - `Sim.step()` is 50 ms of simulated time and the only thing that changes `SimState`.

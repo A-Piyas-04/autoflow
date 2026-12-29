@@ -13,6 +13,7 @@ const PATHS = {
   gear: 'M10 7a3 3 0 100 6 3 3 0 000-6zM10 2v2.4M10 15.6V18M2 10h2.4M15.6 10H18M4.3 4.3L6 6M14 14l1.7 1.7M15.7 4.3L14 6M6 14l-1.7 1.7', people: 'M7 9a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM2 16c0-3 2-5 5-5s5 2 5 5M13.5 9a2 2 0 100-4M14 11c2.500 0 4 2 4 4.500',
   clock: 'M10 3a7 7 0 100 14 7 7 0 000-14zM10 6v4l3 2', coin: 'M10 3a7 7 0 100 14 7 7 0 000-14zM12.500 7.500a3 3 0 100 5', plan: 'M3 4h14v12H3zM6 7h4v3H6zM13 12h1.500M10 8.500h3v3.500', flag: 'M5 17V3M5 4h10l-2 3 2 3H5', grow: 'M4 16V9h7v7zM8 5h8v8M12 9l4-4',
   mail: 'M3 5h14v10H3zM3 6l7 5 7-5', chat: 'M3 4h14v9H9l-4 4v-4H3z', plane: 'M2 10l16-7-5 14-3-6z', form: 'M5 3h10v14H5zM7 7h6M7 10h6M7 13h3', bell: 'M5 14V9a5 5 0 0110 0v5zM3 14h14M9 17h2', file: 'M4 5h12v11H4zM4 9h12M8 7h4',
+  block: 'M10 3a7 7 0 100 14 7 7 0 000-14zM5.2 5.2l9.6 9.600', shield: 'M10 3l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V5zM7.500 10l2 2 3.500-4', home: 'M3 10l7-6 7 6M5 9v8h10V9', map: 'M4 15a2 2 0 100-4 2 2 0 000 4zM16 9a2 2 0 100-4 2 2 0 000 4zM6 13h5a3 3 0 003-3V9', note: 'M7 15V5l9-2v10M7 15a2 2 0 11-4 0 2 2 0 014 0zM16 13a2 2 0 11-4 0 2 2 0 014 0z', shop: 'M4 8h12l-1 9H5zM7 8V6a3 3 0 016 0v2',
   help: 'M10 3a7 7 0 100 14 7 7 0 000-14zM8 8a2 2 0 113 1.700c-.7.5-1 .8-1 1.800M10 13.800v.2',
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -50,16 +51,16 @@ export function patchFace(mood: keyof typeof EYES, size = 52): SVGElement {
 }
 
 /** Two small portraits, built from the same few shapes as the machines. */
-export function portrait(who: 'crumb' | 'pulse', size = 64): SVGElement {
+export function portrait(who: 'crumb' | 'pulse', size = 64, upset = false): SVGElement {
   const baker = who === 'crumb';
-  const skin = baker ? 'var(--sand)' : 'var(--wood)';
+  const skin = baker ? 'color-mix(in srgb, var(--clay) 42%, var(--cream))' : 'color-mix(in srgb, var(--clay) 55%, var(--woodDark))';
   const svg = s('svg', { viewBox: '0 0 64 64', width: size, height: size, class: 'portrait', 'aria-hidden': 'true' },
     s('rect', { width: 64, height: 64, rx: 12, fill: baker ? 'var(--clay)' : 'var(--slate)', opacity: 0.45 }),
     s('path', { d: 'M10 64c0-14 9-20 22-20s22 6 22 20z', fill: baker ? 'var(--paper)' : 'var(--moss)' }),
     s('rect', { x: 27, y: 38, width: 10, height: 10, rx: 4, fill: skin }), s('circle', { cx: 32, cy: 29, r: 12, fill: skin }));
   if (baker) svg.append(s('path', { d: 'M20 30c-2-10 4-15 12-15s14 5 12 15c-3-6-7-8-12-8s-9 2-12 8z', fill: 'var(--woodDark)' }), s('path', { d: 'M20 19c-4-8 3-12 7-10 2-5 9-5 11 0 5-1 10 4 6 10z', fill: 'var(--paper)' }), s('rect', { x: 26, y: 50, width: 12, height: 14, rx: 2, fill: 'var(--clay)' }));
   else svg.append(s('path', { d: 'M20 27c0-9 5-13 12-13s12 4 12 13l-3-5H23z', fill: 'var(--soot)' }), s('rect', { x: 19.5, y: 21, width: 25, height: 4, rx: 2, fill: 'var(--error)' }), s('path', { d: 'M24 46l8 8 8-8', fill: 'none', stroke: 'var(--cream)', 'stroke-width': 2.500 }));
-  svg.append(s('circle', { cx: 28, cy: 30, r: 1.5, fill: 'var(--soot)' }), s('circle', { cx: 36, cy: 30, r: 1.5, fill: 'var(--soot)' }), s('path', { d: 'M28.500 34.500q3.500 2.800 7 0', fill: 'none', stroke: 'var(--soot)', 'stroke-width': 1.500, 'stroke-linecap': 'round' }));
+  svg.append(s('circle', { cx: 28, cy: 30, r: 1.5, fill: 'var(--soot)' }), s('circle', { cx: 36, cy: 30, r: 1.5, fill: 'var(--soot)' }), s('path', { d: upset ? 'M28.500 36.500q3.500 -3 7 0' : 'M28.500 34.500q3.500 2.800 7 0', fill: 'none', stroke: 'var(--soot)', 'stroke-width': 1.500, 'stroke-linecap': 'round' }));
   return svg;
 }
 

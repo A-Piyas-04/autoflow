@@ -1,6 +1,7 @@
 import type { Cue } from '../audio/cues';
 import type { MachineType } from '../core/types';
 import type { Game } from '../game/game';
+import type { Piece } from '../game/reveal';
 import type { FloorInput } from './floorInput';
 
 export type SettingsTab = 'audio' | 'display' | 'controls' | 'access' | 'save';
@@ -13,6 +14,10 @@ export interface Shell {
   readonly input: FloorInput;
   readonly thumbs: Partial<Record<MachineType, string>>;
   rail: { open: boolean; tab: RailTab };
+  /** Patch is allowed to teach and point. */
+  readonly guided: boolean;
+  /** Has this piece of the screen joined the game yet? */
+  shows(piece: Piece): boolean;
   cue(name: Cue): void;
   say(text: string, tone?: Tone): void;
   settings(tab?: SettingsTab): void;

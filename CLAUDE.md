@@ -26,6 +26,9 @@ Skills live in `.claude/skills/`: `autoflow-game-loop`, `autoflow-art-tokens`,
 - Channel apps use their real names with generic icons. Never copy a brand's logo, colours
   or artwork.
 - Client briefs are a line or two, not dialogue or cutscenes.
+- **It is a game, not a website.** Little text: a bubble is one sentence, a goal is an icon and
+  a few words. New controls appear through `game/reveal.ts`, lessons are rows in
+  `content/lessons.ts`. Anything longer goes behind a button the player presses.
 
 ## Architecture
 - `core/` and `content/` are pure: no three, no DOM, no clock, no `Math.random()` (use
@@ -35,6 +38,7 @@ Skills live in `.claude/skills/`: `autoflow-game-loop`, `autoflow-art-tokens`,
   which owns budget, undo and the "restart the shift?" question.
 - Simulation state is plain JSON: a shift can be saved between any two ticks.
 - Fixed tick (50 ms), interpolated render. No timers in gameplay.
+- Music is pre-made layers that loop and fade (`audio/score.ts`). Never schedule notes per frame.
 - Interface pieces extend `Part` (`ui/dom.ts`): redrawn when `signature()` changes, live
   numbers bound with `bind` / `follow`.
 - **Tables, not branches.** Files around 250 lines, functions under about 40.

@@ -14,7 +14,7 @@ export type Filter = 'all' | 'bad' | 'open';
 const KINDS: readonly (readonly [Kind, string])[] = [
   ['lead', 'Wants to buy, address in the message'], ['ask', 'Wants to buy, no address'], ['support', 'Complaint'], ['spam', 'Spam'], ['dup', 'Same event delivered twice'],
 ];
-const NEED = { email: 'a welcome email', crm: 'a CRM record', alert: 'the team alerted', reply: 'to be asked for an address' } as const;
+const NEED = { email: 'a welcome email', crm: 'a CRM entry', alert: 'the team told', reply: 'to be asked for an address' } as const;
 const SHOWN = 40;
 
 /** Follow single customers through the machines: what happened, where, and why. */
@@ -36,7 +36,7 @@ export class TraceView {
 
   render(p: Play): (Node | null)[] {
     const r = p.shown;
-    if (!r) return [h('p', { class: 'empty' }, 'Run the test batch, or send one message of your own. Every step it takes is written down here.'), this.probe(p)];
+    if (!r) return [h('p', { class: 'empty' }, 'Run a test, or send one letter and follow it.'), this.probe(p)];
     if (p.focus !== null && r.sim.sc.cases[p.focus]) return this.one(p, r.sim.sc.cases[p.focus]);
     return [this.many(p), p.mode === 'operate' ? null : this.probe(p)];
   }
@@ -79,9 +79,9 @@ export class TraceView {
       button({ icon: 'back', label: 'Everyone', k: 'case-back', cls: 'link', act: () => this.follow(p, null) }),
       h('div', { class: 'who' }, h('div', {}, h('h3', {}, d.name), h('span', {}, def(d.channel).name))),
       ...said.map((m) => h('blockquote', {}, m.text)),
-      h('p', { class: 'needs' }, d.needs.length ? `Needs ${d.needs.map((n) => NEED[n.effect]).join(' and ')}, once.` : 'Should be left alone.'),
+      h('p', { class: 'needs' }, d.needs.length ? `Needs ${d.needs.map((n) => NEED[n.effect]).join(' and ')}.` : 'Should be left alone.'),
       ...bad.map((b) => this.trouble(p, b)),
-      rows.length === 0 ? h('p', { class: 'empty' }, 'No machine has touched this message.') : null,
+      rows.length === 0 ? h('p', { class: 'empty' }, 'No machine has touched this letter.') : null,
       h('ol', { class: 'steps' }, ...rows.map((t) => {
         const m = machineOf(r.graph, t.machine);
         const name = m ? def(m.type).name : 'Removed machine';
@@ -108,7 +108,7 @@ export class TraceView {
     if (!kinds.some(([k]) => k === this.kind)) this.kind = 'lead';
     const kind = h('select', { k: 'pr-kind', aria: { label: 'Kind of message' } }, ...kinds.map(([k, t]) => h('option', { attr: { value: k, ...(k === this.kind ? { selected: '' } : {}) } }, t)));
     kind.addEventListener('change', () => { this.kind = kinds.find(([k]) => k === kind.value)?.[0] ?? 'lead'; this.redraw(); });
-    return h('section', { class: 'block probe' }, h('h4', {}, 'Send one message'),
+    return h('section', { class: 'block probe' }, h('h4', {}, 'Send one letter'),
       sources.length > 1 ? choices('Channel', 'pr', sources.map((c) => [c, def(c).name] as const), this.channel, (v) => { this.channel = v; this.redraw(); }) : null, kind,
       button({ icon: 'search', label: 'Send and follow it', k: 'pr-go', cls: 'primary', act: () => p.probe(this.kind, this.channel) }));
   }

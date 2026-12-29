@@ -16,10 +16,10 @@ import type { Blueprint, CameraPrefs, SaveData, Workspace } from '../persistence
 import type { Store } from '../persistence/store';
 import { Play } from './play';
 import type { Finished, PlayEvent } from './play';
-import { allDone, bank, buy, isDone, isOpen, nextMission, owns } from './progress';
+import { allDone, bank, buy, isDone, isOpen, nextMission, owns, stageOf } from './progress';
 import type { Gain, Purchase } from './progress';
 
-export type Screen = 'title' | 'hub' | 'contracts' | 'play' | 'sandbox' | 'blueprints' | 'tech' | 'ending';
+export type Screen = 'title' | 'hub' | 'play' | 'sandbox' | 'blueprints' | 'tech' | 'ending';
 /** What covers the floor on the play screen. */
 export type Cover = 'incident' | 'brief' | 'results' | null;
 export type Outcome = { run: Finished; gains: Gain[]; record: boolean; replay: boolean; firstFinish: boolean };
@@ -92,10 +92,10 @@ export class Game {
       const live = this.play.mission;
       return { label: 'Continue', detail: live.title, act: () => this.go('play') };
     }
-    if (c && m) return { label: 'Continue', detail: c.sim ? `${m.title}, shift paused` : m.title, act: () => this.openContract(m) };
+    if (c && m) return { label: 'Continue', detail: m.title, act: () => this.openContract(m) };
     const next = nextMission(this.data);
-    if (next) return { label: this.fresh ? 'Start' : 'Next contract', detail: next.title, act: () => this.openContract(next) };
-    return { label: 'Contracts', detail: 'All seven finished', act: () => this.go('contracts') };
+    if (next) return { label: this.fresh ? 'Play' : 'Next level', detail: next.title, act: () => this.openContract(next) };
+    return { label: 'Levels', detail: 'All seven finished', act: () => this.go('hub') };
   }
   /** Nothing done, nothing begun. */
   get fresh(): boolean {
@@ -113,10 +113,12 @@ export class Game {
     if (this.play) this.gather();
     const c = this.data.activeContract?.missionId === m.id ? this.data.activeContract : null;
     const p = new Play(m, null, owns(this.data, 'tier3'), c?.graph ?? this.data.drafts[m.id]);
+    p.stage = Math.max(m.number, stageOf(this.data));
+    p.schooled = this.data.tutorials['taught:' + m.id] ?? false;
     this.camera = c?.camera ?? null;
     const met = this.data.tutorials['met:' + m.id] ?? false;
     if (replay) p.seed = 1000 + ((this.data.campaign.completed[m.id]?.shifts ?? 0) * 7919) % 90000;
-    else if (c && !p.resume(c)) this.onSay('This contract was updated since you left. Your floor is kept; the shift starts over.', 'info');
+    else if (c && !p.resume(c)) this.onSay('This level was updated. Your floor is kept.', 'info');
     this.open(p, met ? null : 'incident');
     if (!met) p.incident();
     this.touch();
@@ -172,6 +174,7 @@ export class Game {
       return;
     }
     if (run.mode !== 'operate') return;
+    if (m) this.data.tutorials['taught:' + m.id] = true;
     const replay = m !== null && this.play?.seed !== m.plan.seed;
     const was = m ? isDone(this.data, m.id) && (this.data.campaign.completed[m.id]?.shifts ?? 0) > 0 : true;
     const { gains, record } = m && !replay ? bank(this.data, m, run.report) : { gains: [], record: false };

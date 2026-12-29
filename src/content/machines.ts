@@ -40,24 +40,24 @@ const range = (key: string, label: string, help: string, min: number, max: numbe
 
 /** The machine table. Every number the simulation uses about a machine is in its row. */
 export const MACHINES: readonly MachineDef[] = [
-  source('gmail', 'Gmail', 'New emails land here. Each one carries the sender\'s address.'),
-  source('whatsapp', 'WhatsApp', 'WhatsApp messages land here. Text only: no email address unless they typed one.'),
-  source('telegram', 'Telegram', 'Telegram messages land here. Text only: no email address unless they typed one.'),
-  source('form', 'Web Form', 'Sign-ups from the website. The form always asks for an email address.'),
+  source('gmail', 'Gmail', 'Emails arrive here, with an address.'),
+  source('whatsapp', 'WhatsApp', 'Chats arrive here. No address, unless they typed one.'),
+  source('telegram', 'Telegram', 'Chats arrive here. No address, unless they typed one.'),
+  source('form', 'Web Form', 'Sign-ups arrive here, with an address.'),
   {
     type: 'extract', name: 'Find Email', family: 'process', role: 'Reads an address', real: 'Extract with a pattern (regex)',
-    about: 'Looks for an email address in the text and attaches it. Keeps an address it already has.',
+    about: 'Finds an email address in the text.',
     ports: ['out'], serviceMs: 500, workers: 1, queue: 8, price: 80, opCost: 1, tiers: 2, fields: [],
   },
   {
     type: 'classify', name: 'AI Sorter', family: 'process', role: 'Sorts by meaning', real: 'AI text classifier',
-    about: 'Reads each message and labels it. Slow and costly, and it says so when it is not sure.',
+    about: 'Understands what people want. Slow, and honest when unsure.',
     ports: ['lead', 'support', 'spam', 'unsure'], serviceMs: 2000, workers: 1, queue: 1, price: 250, opCost: 4, tiers: 3,
     fields: [range('threshold', 'Confidence needed', 'Below this, a message leaves by "unsure". Lower means more guesses.', 30, 90, 5, '%', 60)],
   },
   {
     type: 'filter', name: 'Keyword Filter', family: 'process', role: 'Matches words', real: 'Rule-based filter',
-    about: 'Counts your chosen words in the text. Two or more is a match, one is a maybe, none is clear.',
+    about: 'Looks for words you pick. Fast, but takes them literally.',
     ports: ['match', 'maybe', 'clear'], serviceMs: 200, workers: 1, queue: 8, price: 50, opCost: 1, tiers: 1,
     fields: [
       { key: 'words', label: 'Words to look for', help: 'It knows only these words, not what the message means.', kind: 'chips', options: FILTER_WORDS, def: SPAM_WORDS },
@@ -66,29 +66,29 @@ export const MACHINES: readonly MachineDef[] = [
   },
   {
     type: 'blacklist', name: 'Blacklist', family: 'process', role: 'Blocks known senders', real: 'Block list',
-    about: 'Stops senders on the list. Very fast, but it cannot recognise anyone new.',
+    about: 'Stops senders on the list. Lets new ones through.',
     ports: ['clear', 'blocked'], serviceMs: 100, workers: 1, queue: 8, price: 40, opCost: 1, tiers: 1,
     fields: [{ key: 'senders', label: 'Blocked senders', help: 'Anyone not listed here gets through.', kind: 'chips', options: KNOWN_SENDERS, def: KNOWN_SENDERS }],
   },
   {
     type: 'review', name: 'Review Desk', family: 'process', role: 'A person decides', real: 'Human in the loop',
-    about: 'A person reads the message and decides. Always right, and very slow.',
+    about: 'A person decides. Always right, very slow.',
     ports: ['lead', 'support', 'spam'], serviceMs: 5000, workers: 1, queue: 6, price: 150, opCost: 6, tiers: 2, fields: [],
   },
   {
     type: 'check', name: 'Has Email?', family: 'route', role: 'Yes or no', real: 'IF condition',
-    about: 'Sends messages with an address out of "yes" and the rest out of "no".',
+    about: 'Has an address: "yes". Has none: "no".',
     ports: ['yes', 'no'], serviceMs: 200, workers: 1, queue: 8, price: 50, opCost: 1, tiers: 1, fields: [],
   },
   {
     type: 'balance', name: 'Load Balancer', family: 'route', role: 'Shares the work', real: 'Load balancer',
-    about: 'Sends each message to just one of its exits, so two machines can split the work.',
+    about: 'Takes turns between its exits, to share the work.',
     ports: ['a', 'b', 'c'], serviceMs: 50, workers: 1, queue: 4, price: 60, opCost: 0, tiers: 1,
     fields: [{ key: 'mode', label: 'Choose by', help: 'Shortest queue copes better with uneven work.', kind: 'choice', options: [['robin', 'Taking turns'], ['short', 'Shortest queue']], def: 'robin' }],
   },
   {
     type: 'priority', name: 'Priority Lane', family: 'route', role: 'Urgent goes first', real: 'Priority queue',
-    about: 'Holds a line and lets urgent messages overtake. Ordinary ones gain rank as they wait.',
+    about: 'Lets urgent letters overtake the line.',
     ports: ['out'], serviceMs: 50, workers: 1, queue: 20, price: 70, opCost: 0, tiers: 1,
     fields: [
       { key: 'first', label: 'Goes first', help: 'Judged by its label, or by complaint words if it has none.', kind: 'choice', options: [['support', 'Support'], ['lead', 'Leads']], def: 'support' },
@@ -97,34 +97,34 @@ export const MACHINES: readonly MachineDef[] = [
   },
   {
     type: 'email', name: 'Send Email', family: 'action', role: 'Sends the welcome', real: 'Email action',
-    about: 'Sends the welcome email. Without an address, or while the service is down, it leaves by "failed".',
+    about: 'Sends the welcome. No address? It goes out by "failed".',
     ports: ['ok', 'failed'], serviceMs: 1000, workers: 1, queue: 6, price: 100, opCost: 2, tiers: 3, effect: 'email', fields: [],
   },
   {
     type: 'crm', name: 'Save to CRM', family: 'action', role: 'Files the contact', real: 'CRM: create or update',
-    about: 'Files the person in the customer list. It needs an email address.',
+    about: 'Adds the person to the customer list. Needs an address.',
     ports: ['ok', 'failed'], serviceMs: 1500, workers: 1, queue: 6, price: 120, opCost: 2, tiers: 3, effect: 'crm',
     fields: [{ key: 'mode', label: 'If the same event comes again', help: 'Checking first is a little slower.', kind: 'choice', options: [['create', 'Save again'], ['upsert', 'Check first']], def: 'create' }],
   },
   {
     type: 'alert', name: 'Alert Team', family: 'action', role: 'Calls a person', real: 'Team chat message',
-    about: 'Posts the message to the team so a person picks it up.',
+    about: 'Calls the team, so a person helps.',
     ports: ['ok'], serviceMs: 800, workers: 1, queue: 6, price: 80, opCost: 1, tiers: 2, effect: 'alert', fields: [],
   },
   {
     type: 'reply', name: 'Auto-Reply', family: 'action', role: 'Asks for an address', real: 'Reply on the same channel',
-    about: 'Answers on the same app: "Thanks! What is your email?" Most people write back.',
+    about: 'Asks "What is your email?" Most people answer.',
     ports: ['ok'], serviceMs: 800, workers: 1, queue: 6, price: 80, opCost: 1, tiers: 2, effect: 'reply', fields: [],
   },
   {
     type: 'buffer', name: 'Buffer', family: 'reliability', role: 'Holds a queue', real: 'Message queue',
-    about: 'A waiting room for bursts. It buys time. It does not make anything faster.',
+    about: 'A waiting room. It buys time, not speed.',
     ports: ['out'], serviceMs: 50, workers: 1, queue: 20, price: 40, opCost: 0, tiers: 1,
     fields: [range('size', 'Places', 'How many messages can wait here.', 10, 40, 10, '', 20)],
   },
   {
     type: 'dedup', name: 'Duplicate Shield', family: 'reliability', role: 'Drops repeats', real: 'Idempotency check',
-    about: 'Remembers what has passed. The first copy leaves by "first", any repeat by "again".',
+    about: 'Spots letters that arrive twice.',
     ports: ['first', 'again'], serviceMs: 100, workers: 1, queue: 8, price: 70, opCost: 1, tiers: 1,
     fields: [
       { key: 'scope', label: 'A repeat means', help: 'Too wide a rule also drops real, separate requests.', kind: 'choice', options: [['event', 'Same event'], ['person', 'Same person']], def: 'event' },
@@ -133,7 +133,7 @@ export const MACHINES: readonly MachineDef[] = [
   },
   {
     type: 'retry', name: 'Retry Engine', family: 'reliability', role: 'Tries again later', real: 'Retry with backoff',
-    about: 'Wire a "failed" exit into it. It waits, tries that action again, and waits longer each time.',
+    about: 'Connect a "failed" exit. It waits, then tries again.',
     ports: ['ok', 'dead'], serviceMs: 1000, workers: 12, queue: 12, price: 80, opCost: 1, tiers: 1,
     fields: [
       range('wait', 'First wait', 'Doubles after every attempt.', 1, 5, 1, 's', 2),
@@ -142,13 +142,13 @@ export const MACHINES: readonly MachineDef[] = [
   },
   {
     type: 'limiter', name: 'Rate Limiter', family: 'reliability', role: 'Slows the flow', real: 'Rate limit',
-    about: 'Lets messages through at a steady pace, so a limited service is never overrun.',
+    about: 'Lets letters through at a steady pace.',
     ports: ['out'], serviceMs: 50, workers: 1, queue: 16, price: 50, opCost: 0, tiers: 1,
     fields: [range('perMin', 'Pace', 'Messages released per minute.', 10, 120, 5, '/min', 30)],
   },
   {
     type: 'memory', name: 'Memory', family: 'reliability', role: 'Knows who wrote before', real: 'Conversation state',
-    about: 'Remembers each conversation. New people leave by "first", people it has met by "again".',
+    about: 'Knows who wrote before: "first" or "again".',
     ports: ['first', 'again'], serviceMs: 150, workers: 1, queue: 8, price: 90, opCost: 1, tiers: 1,
     fields: [range('ttl', 'Remembers for', 'After this, a person counts as new again.', 10, 120, 10, 's', 60)],
   },

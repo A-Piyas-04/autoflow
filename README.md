@@ -31,8 +31,9 @@ the production address. Move it with a backup file.
 
 ## Playing
 
-- Seven contracts for two clients, each with several workable designs and three medals.
-- A sandbox with every machine, no budget, and traffic you control.
+- Seven levels for two clients, each with several workable designs and three medals. The first
+  two teach the game one step at a time.
+- Free play, after level 3, with every machine, no budget, and traffic you control.
 - Tests are free. A failed shift costs nothing and keeps your floor.
 
 | Input | Action |
@@ -41,7 +42,7 @@ the production address. Move it with a backup file.
 | Drag from an exit to a machine, or click one and then the other | Connect |
 | Drag empty floor, scroll | Look around, zoom |
 | Two fingers | Move and zoom on touch |
-| `1`-`9` | Pick a machine from the tray |
+| `1`-`9` | Pick a machine from the shelf |
 | Arrow keys, `Enter` | Move the tile cursor; place, choose or connect |
 | `C` | Start a wire from the chosen machine; again for its next exit |
 | `Space` | Open the shift, pause, resume |
@@ -49,9 +50,10 @@ the production address. Move it with a backup file.
 | `R`, `Delete` | Rotate, remove |
 | `Ctrl`/`Cmd` `Z`, with `Shift` | Undo, redo |
 | `F`, `+`, `-` | Show the whole floor, zoom |
-| `P`, `M`, `Esc` | Pause menu, sound, let go or go back |
+| Menu button, `P` | Pause menu: resume, start over, levels, main menu, settings |
+| `M`, `Esc` | Sound on or off; let go or go back |
 
-The Details panel lists every machine and can connect them from a list, so nothing needs a
+The Details panel (from level 3) lists every machine and can connect them from a list, so nothing needs a
 pointer.
 
 ## Saving
@@ -71,10 +73,10 @@ seconds during a shift, and when the tab is hidden. A shift comes back paused wh
 src/
   core/         the simulation: graph, fixed-tick engine, traffic, grading (pure, no DOM, no three)
   content/      tables: machines, contracts, messages, sandbox, technology
-  game/         one floor (play.ts), the whole game (game.ts), rewards, Patch's advice
+  game/         one floor (play.ts), the whole game (game.ts), rewards, lessons, what is shown when
   persistence/  schema and validation, migration, autosave, backup files
   render/       Three.js: stage, machines, cables, messages, workshop
-  audio/        Web Audio mixer, effects, adaptive music
+  audio/        Web Audio mixer, effects, one looping tune in four layers
   ui/           DOM interface, keyboard, pointer and touch input
   art/          the palette, the only source of colour
 tests/          Vitest suites, reference solutions, balance table

@@ -224,6 +224,12 @@ export class FloorView {
     return out;
   }
 
+  /** Halfway along a wire, for what is shown next to it. */
+  wireMiddle(id: number): Vector3 | null {
+    const c = this.cables.byEdge.get(id);
+    return c?.points[Math.floor(c.points.length / 2)] ?? null;
+  }
+
   /** The nearest cable to a floor point, for selecting wires. */
   wireNear(at: Pt, within: number): number | null {
     let best: number | null = null;

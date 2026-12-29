@@ -37,6 +37,9 @@ export function add(el: Element, kids: readonly Child[]): void {
   for (const c of kids) if (c !== null && c !== false && c !== undefined) el.append(typeof c === 'number' ? String(c) : c);
 }
 
+/** Short lines may mark names with stars: "Tap *Send Email*". */
+export const rich = (text: string): Child[] => text.split('*').map((t, i) => (i % 2 ? h('b', {}, t) : t));
+
 const NS = 'http://www.w3.org/2000/svg';
 export function s(tag: string, a: Record<string, string | number> = {}, ...kids: Child[]): SVGElement {
   const el = document.createElementNS(NS, tag);

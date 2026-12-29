@@ -1,37 +1,46 @@
-import { CanvasTexture, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import { CanvasTexture, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { P } from '../art/palette';
 import type { ClientId } from '../content/missions';
 import { TILE } from '../core/layout';
 import { Shape } from './shape';
 
-let vignette: CanvasTexture | null = null;
-/** A pool of light on the floor that fades into the page background. */
-export function lightPool(): CanvasTexture {
-  if (vignette) return vignette;
+/** Planks per repeat of the desk picture, and how wide one is in the world. */
+const PLANKS = 8;
+const PLANK = 2.1;
+const DESK = 240;
+let desk: MeshStandardMaterial | null = null;
+
+/** Wide, worn boards: a slightly different shade each, a dark seam between them, and staggered ends. */
+function boards(): CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = 512;
   const ctx = c.getContext('2d');
-  if (ctx) {
-    const g = ctx.createRadialGradient(128, 128, 20, 128, 128, 128);
-    g.addColorStop(0, P.floor);
-    g.addColorStop(0.45, P.ground);
-    g.addColorStop(1, P.canvas);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
+  const h = c.height / PLANKS;
+  const ink = (v: number): string => `rgb(${v} ${v} ${v})`;
+  for (let i = 0; ctx && i < PLANKS; i++) {
+    ctx.fillStyle = ink(214 + ((i * 37) % 5) * 8);
+    ctx.fillRect(0, i * h, c.width, h);
+    ctx.fillStyle = ink(120);
+    ctx.fillRect(0, i * h, c.width, 2);
+    ctx.fillRect(((i * 197) % 8) * 64, i * h, 2, h);
   }
-  vignette = new CanvasTexture(c);
-  vignette.colorSpace = SRGBColorSpace;
-  return vignette;
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.setScalar(DESK / (PLANKS * PLANK));
+  t.anisotropy = 8;
+  return t;
 }
 
-export function groundPlane(size: number): Group {
-  const g = new Group();
-  const plane = new Mesh(new PlaneGeometry(size, size), new MeshBasicMaterial({ map: lightPool(), toneMapped: false }));
+/** The desk everything stands on. It runs past the edges of any window, and takes the shadows. */
+export function deskTop(): Mesh {
+  desk ??= new MeshStandardMaterial({ map: boards(), color: new Color(P.desk), roughness: 0.95 });
+  const plane = new Mesh(new PlaneGeometry(DESK, DESK), desk);
   plane.rotation.x = -Math.PI / 2;
-  plane.position.y = -0.62;
-  g.add(plane);
-  return g;
+  plane.position.y = -0.5;
+  plane.receiveShadow = true;
+  return plane;
 }
 
 const TILE_SHAPE = new RoundedBoxGeometry(TILE - 0.24, 0.1, TILE - 0.24, 3, 0.05);
@@ -57,7 +66,7 @@ export function buildFloor(cols: number, rows: number): Group {
       tiles.setColorAt(i, (x + y) % 2 ? a : b);
     }
   }
-  g.add(tiles, groundPlane(Math.max(w, d) * 3.4));
+  g.add(tiles, deskTop());
   return g;
 }
 

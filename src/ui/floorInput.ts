@@ -23,8 +23,8 @@ export class FloorInput {
   hand: Hand = idleHand();
   /** Touch has no middle button: this makes one finger pan instead of build. */
   panMode = false;
-  /** Tells the shell that the player looked at something, so it can open the inspector. */
-  onSelect: () => void = () => undefined;
+  /** Tells the shell that the player touched a machine or wire, or has just put one down. */
+  onSelect: (dropped: boolean) => void = () => undefined;
   private readonly fingers = new Map<number, Finger>();
   private drag: Drag = null;
   private from: Finger = { x: 0, y: 0 };
@@ -74,6 +74,19 @@ export class FloorInput {
     return best;
   }
 
+  /** On a small screen an exit's reach covers the machine too: closer to the middle means the machine. */
+  private onBody(p: Play, m: Machine, port: PortId, x: number, y: number): boolean {
+    if (this.hand.machine !== m.id) return false;
+    const at = { x: 0, y: 0 };
+    const away = (wx: number, h: number, wz: number): number => {
+      this.stage.project(wx, h, wz, at);
+      return Math.hypot(at.x - x, at.y - y);
+    };
+    const c = tileCentre(p.graph, m.x, m.y);
+    const q = portPoint(p.graph, m, outputSpot(m, port));
+    return away(c.x, 0.3, c.z) < away(q.x, 0.12, q.z);
+  }
+
   private look(p: Play, x: number, y: number): void {
     const at = this.stage.ground(x, y);
     const m = this.machineUnder(p, x, y);
@@ -113,7 +126,7 @@ export class FloorInput {
       return;
     }
     const port = this.portUnder(p, e.clientX, e.clientY, e.pointerType === 'mouse' ? PORT_PX * 0.62 : PORT_PX);
-    if (port) {
+    if (port && !this.onBody(p, port.m, port.port, e.clientX, e.clientY)) {
       p.tool = { kind: 'wire', from: port.m.id, port: port.port };
       p.listen({ k: 'cue', name: 'pick' });
       this.drag = { kind: 'wire', tapped: false };
@@ -175,12 +188,12 @@ export class FloorInput {
     this.look(p, e.clientX, e.clientY);
     if (drag?.kind === 'wire') this.dropWire(p, drag.tapped);
     else if (p.tool?.kind === 'move') this.dropMachine(p);
-    else if (p.tool?.kind === 'place') this.put(p, e.pointerType !== 'mouse' && this.moved);
+    else if (p.tool?.kind === 'place') this.put(p, e.pointerType !== 'mouse' && this.moved, true);
     else this.tap(p, e);
     if (e.pointerType !== 'mouse') this.hand = { ...this.hand, tile: null, machine: null, edge: null };
   }
 
-  private put(p: Play, dragged: boolean): void {
+  private put(p: Play, dragged: boolean, byHand: boolean): void {
     const t = this.hand.tile;
     if (p.tool?.kind !== 'place') return;
     if (!t) {
@@ -189,7 +202,7 @@ export class FloorInput {
     }
     if (p.place(p.tool.type, t.x, t.y)) {
       p.tool = null;
-      this.onSelect();
+      this.onSelect(byHand);
     }
   }
 
@@ -223,7 +236,7 @@ export class FloorInput {
     p.selection = machine !== null ? { kind: 'machine', id: machine } : edge !== null ? { kind: 'wire', id: edge } : null;
     if (p.selection) {
       p.listen({ k: 'cue', name: 'pick' });
-      this.onSelect();
+      this.onSelect(false);
     }
   }
 
@@ -246,7 +259,7 @@ export class FloorInput {
     if (!p || p.tool?.kind !== 'place') return;
     this.look(p, x, y);
     if (!overFloor || !this.hand.tile) p.tool = null;
-    else this.put(p, true);
+    else this.put(p, true, true);
   }
 
   // ---- keyboard cursor --------------------------------------------------------------------------
@@ -266,12 +279,15 @@ export class FloorInput {
   confirm(): void {
     const p = this.play();
     if (!p) return;
-    if (p.tool?.kind === 'place') this.put(p, false);
+    const t = this.hand.tile;
+    // What stands there may have changed since the cursor arrived.
+    if (t) this.hand = { ...this.hand, machine: machineAt(p.graph, t.x, t.y)?.id ?? null };
+    if (p.tool?.kind === 'place') this.put(p, false, false);
     else if (p.tool?.kind === 'move') this.dropMachine(p);
     else if (p.tool?.kind === 'wire') this.dropWire(p, true);
     else if (this.hand.machine !== null) {
       p.selection = { kind: 'machine', id: this.hand.machine };
-      this.onSelect();
+      this.onSelect(false);
     }
   }
   get cursor(): string {

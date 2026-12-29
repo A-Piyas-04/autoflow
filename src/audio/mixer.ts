@@ -3,12 +3,14 @@ export type Bus = 'music' | 'sfx' | 'ambience';
 
 const MAX_VOICES = 8;
 
-/** Web Audio plumbing: three buses into a master with a limiter. Silent if audio is blocked. */
+/**
+ * Web Audio plumbing: music, effects and machine sounds into one master. Only the effects pass
+ * the limiter, so a loud click never pushes the music down. Silent if audio is blocked.
+ */
 export class Mixer {
   ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private readonly bus: Partial<Record<Bus, GainNode>> = {};
-  private noise: AudioBuffer | null = null;
   private voices = 0;
   private hidden = false;
   private levels: Levels = { master: 0.7, music: 0.35, sfx: 0.6, ambience: 0.4, mute: false, quiet: false };
@@ -25,26 +27,17 @@ export class Mixer {
     try {
       const ctx = new Ctor();
       const limit = ctx.createDynamicsCompressor();
-      limit.threshold.value = -14;
-      limit.ratio.value = 8;
-      limit.attack.value = 0.004;
-      limit.release.value = 0.18;
+      limit.threshold.value = -12;
+      limit.ratio.value = 6;
       const master = ctx.createGain();
       master.gain.value = 0;
-      master.connect(limit).connect(ctx.destination);
+      master.connect(ctx.destination);
+      limit.connect(master);
       for (const b of ['music', 'sfx', 'ambience'] as const) {
         const g = ctx.createGain();
-        g.connect(master);
+        g.connect(b === 'music' ? master : limit);
         this.bus[b] = g;
       }
-      const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      let seed = 1;
-      for (let i = 0; i < data.length; i++) {
-        seed = (seed * 16807) % 2147483647;
-        data[i] = (seed / 2147483647) * 2 - 1;
-      }
-      this.noise = buf;
       this.ctx = ctx;
       this.master = master;
       this.set(this.levels);
@@ -58,18 +51,24 @@ export class Mixer {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     const soft = l.quiet ? 0.45 : 1;
-    this.master.gain.setTargetAtTime(l.mute ? 0 : l.master * soft, ctx.currentTime, 0.04);
+    this.master.gain.setTargetAtTime(l.mute ? 0 : l.master * soft, ctx.currentTime, 0.12);
     this.bus.music?.gain.setTargetAtTime(l.music, ctx.currentTime, 0.04);
     this.bus.sfx?.gain.setTargetAtTime(l.sfx, ctx.currentTime, 0.04);
     this.bus.ambience?.gain.setTargetAtTime(l.ambience, ctx.currentTime, 0.04);
   }
 
-  /** A hidden tab is silent, and comes back without a burst of queued sounds. */
+  /** A hidden tab is silent, and fades back in when it returns. */
   hide(on: boolean): void {
     this.hidden = on;
-    if (!this.ctx) return;
-    if (on) void this.ctx.suspend();
-    else void this.ctx.resume();
+    if (!this.ctx || !this.master) return;
+    if (on) {
+      void this.ctx.suspend();
+      return;
+    }
+    this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.master.gain.setValueAtTime(0, this.ctx.currentTime);
+    void this.ctx.resume();
+    this.set(this.levels);
   }
 
   get live(): boolean { return this.ctx !== null && this.ctx.state === 'running'; }
@@ -101,24 +100,6 @@ export class Mixer {
     osc.connect(lp).connect(g).connect(out);
     osc.start(at);
     osc.stop(at + o.dur + 0.03);
-  }
-
-  /** A short burst of filtered noise: the wood, paper and metal in the sounds. */
-  brush(at: number, o: { f: number; q?: number; dur: number; gain: number; type?: BiquadFilterType; bus?: Bus }): void {
-    const ctx = this.ctx;
-    const out = this.out(o.bus ?? 'sfx');
-    if (!ctx || !out || !this.noise) return;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const bp = ctx.createBiquadFilter();
-    bp.type = o.type ?? 'bandpass';
-    bp.frequency.value = o.f;
-    bp.Q.value = o.q ?? 1.2;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(o.gain, at);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + o.dur);
-    src.connect(bp).connect(g).connect(out);
-    src.start(at, (at * 7.3) % 0.6, o.dur + 0.02);
   }
 }
 

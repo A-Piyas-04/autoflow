@@ -26,6 +26,11 @@ signal. Never neon, glass, gradients, chrome or glow.
   environment map must be rebuilt after a lost graphics context (`Stage.reflections`).
 
 ## Interface
+- The floor stands on a wooden desk and fills the window. Interface pieces sit in the corners;
+  keep the middle clear.
+- One amber `.btn.go` per view: the next thing to do. Other buttons are `.chunky` with a solid
+  lower edge that presses down. Speech and goals are on `--paper`, titles use `--display`.
+- Prefer an icon, a picture or a count to a sentence.
 - Flat `--surface` panels, `--raised` controls, `--accent` for the one primary action,
   `--error` only for destructive or failed things. Radius 16 / 12 / 9.
 - Body 14-15 px, nothing under 12 px. Numbers that change use tabular figures.

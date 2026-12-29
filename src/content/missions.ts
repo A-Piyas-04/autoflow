@@ -2,7 +2,7 @@ import type { Mission } from './missionTypes';
 import { BAKERY } from './missionsBakery';
 import { GYM } from './missionsGym';
 
-export type { ClientId, Mission } from './missionTypes';
+export type { ClientId, Goal, Mission } from './missionTypes';
 
 export const MISSIONS: readonly Mission[] = [...BAKERY, ...GYM];
 

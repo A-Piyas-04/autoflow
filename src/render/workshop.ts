@@ -1,7 +1,7 @@
 import { Group, Vector3 } from 'three';
 import type { Token } from '../art/palette';
 import type { MachineType } from '../core/types';
-import { groundPlane } from './board';
+import { deskTop } from './board';
 import { buildMachine, disposeModel } from './machines';
 import type { MachineModel } from './machines';
 import { Patch3D } from './patch3d';
@@ -98,9 +98,7 @@ export class WorkshopView {
     this.patch.group.position.set(3.7, 0, 2.2);
     this.patch.group.rotation.y = 0.75;
     this.patch.group.scale.setScalar(1.35);
-    const ground = groundPlane(60);
-    ground.position.y = 0.1;
-    this.group.add(s.build(), this.patch.group, this.tokens.group, ground);
+    this.group.add(s.build(), this.patch.group, this.tokens.group, deskTop());
   }
 
   /** Dress the room for the player's progress and paint. */

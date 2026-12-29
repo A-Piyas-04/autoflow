@@ -56,11 +56,13 @@ describe('contracts', () => {
     expect(words('gym')).not.toMatch(/cake|bread|bak/);
     expect(words('bakery')).not.toMatch(/yoga|gym|locker|member/);
   });
-  it('keeps goals and briefs short, and names only machines that exist', () => {
+  it('says everything in a line, and names only machines that exist', () => {
     for (const m of MISSIONS) {
       expect(m.hints).toHaveLength(3);
-      for (const g of m.goals) expect(g.length, g).toBeLessThan(80);
-      expect(m.brief.length).toBeLessThan(240);
+      expect(m.goals.length).toBeLessThanOrEqual(4);
+      for (const g of m.goals) expect(g.text.length, g.text).toBeLessThanOrEqual(28);
+      for (const t of [m.incident, m.ask, m.thanks]) expect(t.length, t).toBeLessThanOrEqual(64);
+      for (const t of m.hints) expect(t.length, t).toBeLessThanOrEqual(120);
       for (const t of m.tools) expect(def(t).name).toBeTruthy();
     }
   });

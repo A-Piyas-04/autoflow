@@ -15,6 +15,15 @@ export const isOpen = (d: SaveData, m: Mission): boolean => {
   return isDone(d, m.id) || !before || isDone(d, before.id);
 };
 export const nextMission = (d: SaveData): Mission | null => MISSIONS.find((m) => !isDone(d, m.id)) ?? null;
+/** The contract the player has reached, counting from one; past the last when all are done. */
+export const stageOf = (d: SaveData): number => MISSIONS.filter((m) => isDone(d, m.id)).length + 1;
+/** Side rooms open one by one, so the first visit to the map offers one thing: the next level. */
+export type Extra = 'tech' | 'sandbox' | 'blueprints';
+export function extraOpen(d: SaveData, id: Extra): boolean {
+  const done = stageOf(d) - 1;
+  if (id === 'tech') return done >= 1 || d.campaign.unlocked.length > 0;
+  return done >= 3 || (id === 'sandbox' ? d.sandboxWorkspaces.length > 0 : d.blueprints.length > 0);
+}
 export const allDone = (d: SaveData): boolean => nextMission(d) === null;
 export const rankOf = (m: Medal): number => MEDALS.indexOf(m);
 

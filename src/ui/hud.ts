@@ -1,162 +1,179 @@
 import { CLIENTS } from '../content/missions';
+import type { Goal } from '../content/missions';
+import { countGoal } from '../game/goals';
 import type { Play, Speed } from '../game/play';
-import { forecast } from './chart';
 import { button } from './button';
-import { Part, clock, cr, h } from './dom';
-import { icon } from './icons';
+import { forecast } from './chart';
+import { Part, clock, h } from './dom';
+import { icon, portrait } from './icons';
 import type { Shell } from './shell';
 
-/** Contract, budget, health and the run controls. Its shape never changes during a run. */
-export class TopBar extends Part {
-  constructor(private readonly sh: Shell) { super('topbar', 'header'); }
-  private get p(): Play | null { return this.sh.game.play; }
+/** Top left: the way out, and what the client wants, with live counters. */
+export class Corner extends Part {
+  /** Null follows the window: open where there is room for the words. */
+  private wide: boolean | null = null;
+  constructor(private readonly sh: Shell) { super('corner', 'header'); }
 
   protected signature(): string {
-    const p = this.p;
-    return p ? [p.mission?.id ?? p.workspace?.name, p.mode, p.paused, p.speed, p.running, p.spent, p.tested, this.sh.game.cover].join('|') : '';
+    const p = this.sh.game.play;
+    return p ? [p.mission?.id ?? p.workspace?.name, p.mode === 'build', p.stage, this.wide].join('|') : '';
+  }
+  protected render(): (Node | null)[] {
+    const p = this.sh.game.play;
+    if (!p) return [];
+    return [button({ icon: 'menu', label: 'Menu', k: 'menu', cls: 'chunky', title: 'Menu (Escape)', act: () => this.sh.pause() }), p.mission ? this.quest(p) : null];
   }
 
-  protected render(): (Node | null)[] {
-    const p = this.p;
-    if (!p) return [];
+  private quest(p: Play): HTMLElement | null {
     const m = p.mission;
-    return [
-      h('div', { class: 'top-id' },
-        button({ icon: 'back', aria: 'Leave the floor', k: 'leave', cls: 'quiet', act: () => this.sh.game.leaveFloor(m ? 'hub' : 'sandbox') }),
-        h('div', { class: 'top-name' }, h('b', {}, m?.title ?? p.workspace?.name ?? 'Sandbox'), h('span', {}, m ? CLIENTS[m.client].name : 'Sandbox, nothing at stake'))),
-      this.meters(p),
-      this.controls(p),
-      button({ icon: 'menu', aria: 'Pause and menu', k: 'menu', cls: 'quiet', act: () => this.sh.pause() }),
-    ];
+    if (!m) return null;
+    const onTime = p.stage > 2 && m.targets.onTime > 0;
+    const open = this.wide ?? true;
+    return h('button', {
+      class: 'quest' + (this.wide === null ? ' auto' : open ? ' wide' : ' slim'), k: 'quest', attr: { type: 'button' }, title: 'Show or hide the words', aria: { label: `Goals from ${CLIENTS[m.client].owner}: ${m.goals.map((g) => g.text).join('. ')}`, expanded: open },
+      click: () => { this.wide = !this.el.querySelector<HTMLElement>('.goal span')?.offsetParent; this.sh.cue(this.wide ? 'open' : 'close'); this.refresh(); },
+    }, portrait(m.client, 48), h('ul', {}, ...m.goals.map((g) => this.goal(p, g)),
+      onTime ? h('li', { class: 'goal' }, h('i', {}, icon('clock', 18)), h('span', {}, `${m.targets.onTime}% in time`)) : null));
   }
 
-  private meters(p: Play): HTMLElement {
-    const meter = (label: string, value: HTMLElement, name: string): HTMLElement => h('div', { class: 'meter ' + name }, h('span', {}, label), value);
-    const left = p.left;
-    const wait = this.bind(h('b'), () => String(p.sim?.queued() ?? 0));
-    this.follow(() => wait.classList.toggle('hot', (p.sim?.queued() ?? 0) >= 12));
-    const score = h('b');
+  private goal(p: Play, g: Goal): HTMLElement {
+    const n = h('b');
+    const row = h('li', { class: 'goal' }, h('i', {}, icon(g.icon, 18)), h('span', {}, g.text), n);
     this.follow(() => {
-      const t = p.sim ? p.score() : null;
-      score.textContent = t ? `${t.right} of ${t.total}` : 'ready';
-      score.classList.toggle('bad', (t?.wrong ?? 0) > 0);
+      const c = countGoal(p, g);
+      n.textContent = c && p.mode !== 'incident' ? `${c.done}/${c.total}` : '';
+      row.classList.toggle('ok', !!c && c.total > 0 && c.done === c.total);
+      row.classList.toggle('bad', !!c && c.bad > 0);
     });
-    return h('div', { class: 'meters' },
-      m(p) ? meter('Budget left', h('b', { class: left < 40 ? 'low' : '' }, cr(left)), 'budget') : meter('Equipment', h('b', {}, cr(p.spent)), 'budget'),
-      meter('Answers / min', this.bind(h('b'), () => rate(p)), 'rate'), meter('Waiting', wait, 'wait'), meter('Handled', score, 'score'));
-  }
-
-  private controls(p: Play): HTMLElement {
-    const box = h('div', { class: 'runbar', role: 'group', aria: { label: 'Run controls' } });
-    if (!p.running) {
-      box.append(button({ icon: 'check', label: 'Test', k: 'test', cls: 'test', title: 'Run the free test batch (T)', act: () => p.test() }),
-        button({ icon: 'play', label: p.mission ? 'Open shift' : 'Run', k: 'open', cls: 'primary open', title: 'Let the real customers in (Space)', act: () => p.operate() }));
-      return box;
-    }
-    box.append(button({ icon: p.paused ? 'play' : 'pause', aria: p.paused ? 'Resume' : 'Pause', k: 'pause', cls: 'primary', act: () => p.togglePause() }),
-      button({ icon: 'step', aria: 'Step a quarter second', k: 'step', cls: 'step', act: () => p.nudge() }));
-    const speeds = h('div', { class: 'seg', role: 'group', aria: { label: 'Speed' } });
-    for (const v of [1, 2, 4] as Speed[]) speeds.append(button({ label: `${v}×`, aria: `Speed ${v} times`, k: 'x' + v, pressed: p.speed === v, act: () => { p.speed = v; this.refresh(); } }));
-    box.append(speeds, button({ icon: 'stop', aria: p.mode === 'test' ? 'Stop the test' : 'Stop the shift and go back to building', k: 'stop', act: () => { p.stop(); this.sh.refresh(); } }));
-    return box;
+    return row;
   }
 }
-const m = (p: Play): boolean => p.mission !== null;
 
-/** Outside actions finished per minute, over the last twenty simulated seconds. */
-export function rate(p: Play): string {
-  const s = p.sim?.s;
-  if (!s) return '–';
-  const span = Math.min(s.now, 20000);
-  if (span < 6000) return 'warming up';
-  return String(Math.round((s.ledger.filter((l) => l.t > s.now - span).length * 60000) / span));
-}
-
-/** One line: what to achieve, and what is about to happen. */
-export class Strip extends Part {
-  private open = false;
-  constructor(private readonly sh: Shell) { super('strip'); }
-
+/** Top right: coins left to build with. */
+export class Purse extends Part {
+  constructor(private readonly sh: Shell) { super('coins'); }
   protected signature(): string {
     const p = this.sh.game.play;
-    return p ? [p.mission?.id, p.mode, this.open, p.workspace?.traffic.rate].join('|') : '';
+    return p?.mission && this.sh.shows('coins') ? String(p.left) : '';
   }
+  protected render(): Node[] {
+    const p = this.sh.game.play;
+    if (!p?.mission || !this.sh.shows('coins')) return [];
+    return [h('div', { class: 'coin-chip' + (p.left < 40 ? ' low' : ''), title: 'Coins left to build with', role: 'img', aria: { label: `${p.left} coins left` } }, icon('coin', 22), h('b', {}, String(p.left)))];
+  }
+}
 
+/** Top middle: the day going by, with the rush ahead drawn as a taller piece. */
+export class Day extends Part {
+  constructor(private readonly sh: Shell) { super('day'); }
+  protected signature(): string {
+    const p = this.sh.game.play;
+    return p ? [p.mission?.id, p.mode, p.paused, p.probing, p.stage, JSON.stringify(p.workspace?.traffic ?? '')].join('|') : '';
+  }
   protected render(): (Node | null)[] {
     const p = this.sh.game.play;
-    if (!p) return [];
-    const goals = p.mission?.goals ?? ['Build anything. Change the traffic in Operations.'];
-    const more = goals.length > 1;
-    return [
-      h('div', { class: 'goals' + (this.open ? ' open' : '') }, icon('flag', 16),
-        h('ul', {}, ...(this.open ? goals : goals.slice(0, 1)).map((g) => h('li', {}, g))),
-        more ? button({ label: this.open ? 'Less' : `${goals.length - 1} more`, k: 'goals', cls: 'link', act: () => { this.open = !this.open; this.refresh(); this.sh.cue('click'); } }) : null),
-      p.mode === 'build' ? null : this.next(p),
-    ];
+    if (!p || p.mode === 'incident') return [];
+    if (p.mode === 'build') return p.stage > 2 ? [this.ahead(p)] : [];
+    if (p.paused) return [h('div', { class: 'day-box frozen' }, icon('pause', 20), h('b', {}, 'Paused'))];
+    if (p.mode === 'test') return [h('div', { class: 'day-box' }, icon('check', 18), h('b', {}, p.probing ? 'One letter' : 'Test'))];
+    return [this.passing(p)];
   }
 
-  /** The current wave or event, with a countdown that comes from the simulated clock. */
-  private next(p: Play): HTMLElement {
-    const text = h('span');
-    const box = h('div', { class: 'next' }, icon('clock', 16), text, forecastSlot(p, (f) => this.follow(f)));
+  /** Before opening: how busy the day will be, and what will go wrong in it. */
+  private ahead(p: Play): HTMLElement {
+    const sc = p.scenario();
+    return h('div', { class: 'day-box', title: 'How busy the day will be' }, h('div', { class: 'day-bars' }, forecast(sc.demand, null)),
+      ...sc.events.filter((e) => e.kind !== 'surge').map((e) => h('span', { class: 'trouble-chip' }, icon('warn', 16), e.label)));
+  }
+
+  private passing(p: Play): HTMLElement {
+    const slot = h('div', { class: 'day-bars' });
+    const text = h('b');
+    const box = h('div', { class: 'day-box' }, slot, text);
+    let last = -1;
     this.follow(() => {
       const sim = p.sim;
       if (!sim) return;
       const t = sim.s.now;
+      const beat = Math.floor(t / 1000);
+      if (beat === last) return;
+      last = beat;
+      slot.replaceChildren(forecast(sim.sc.demand, t));
       const on = sim.sc.events.find((e) => t >= e.from && t < e.to);
-      const soon = sim.sc.events.find((e) => e.from > t);
       box.classList.toggle('alarm', !!on && on.kind !== 'surge');
-      if (p.mode === 'test') text.textContent = p.probing ? 'Following one message' : 'Test batch, free of charge';
-      else if (on) text.textContent = `${on.label}, ${clock(on.to - t)} left`;
-      else if (soon) text.textContent = `${soon.label} in ${clock(soon.from - t)}`;
-      else text.textContent = wave(p);
+      text.textContent = on ? `${on.label} ${clock(on.to - t)}` : coming(p, t);
     });
     return box;
   }
 }
 
-function wave(p: Play): string {
+/** What is coming next, in two or three words. */
+function coming(p: Play, t: number): string {
   const sim = p.sim;
   if (!sim) return '';
   let at = 0;
-  for (const d of sim.sc.demand) {
+  for (const [i, d] of sim.sc.demand.entries()) {
+    const next = sim.sc.demand[i + 1];
     at += d.ms;
-    if (sim.s.now < at) return `${d.label}, ${Math.round(d.perMin)} a minute`;
+    if (t >= at) continue;
+    return next && next.perMin > d.perMin ? `${next.label} in ${clock(at - t)}` : d.label;
   }
-  return `Last customers served by ${clock(sim.sc.hardStop)}, now ${clock(sim.s.now)}`;
+  return 'Last letters';
 }
 
-function forecastSlot(p: Play, follow: (f: () => void) => void): HTMLElement {
-  const slot = h('div', { class: 'next-fc' });
-  let last = -1;
-  follow(() => {
-    const sim = p.sim;
-    const beat = sim ? Math.floor(sim.s.now / 1000) : 0;
-    if (!sim || beat === last) return;
-    last = beat;
-    slot.replaceChildren(forecast(sim.sc.demand, sim.s.now));
-  });
-  return slot;
-}
-
-/** Zoom, frame, undo, redo, and a pan switch for touch. */
-export class ToolCluster extends Part {
-  constructor(private readonly sh: Shell) { super('cluster'); }
+/** Bottom right: the one big button, and its small helpers. */
+export class Actions extends Part {
+  constructor(private readonly sh: Shell) { super('actions'); }
   protected signature(): string {
     const p = this.sh.game.play;
-    return p ? [p.rev, p.history.peekUndo() === null, p.history.peekRedo() === null, this.sh.input.panMode, this.sh.rail.open].join('|') : '';
+    return p ? [p.mode, p.paused, p.speed, p.mission?.id, this.sh.shows('open'), this.sh.shows('test'), this.sh.shows('speed'), this.sh.shows('step'), p.graph.edges.length > 0].join('|') : '';
   }
-  protected render(): Node[] {
+  protected render(): (Node | null)[] {
+    const p = this.sh.game.play;
+    if (!p || p.mode === 'incident') return [];
+    return p.running ? this.during(p) : this.before(p);
+  }
+
+  private before(p: Play): (Node | null)[] {
+    const word = !p.mission ? 'Run' : p.mission.client === 'crumb' ? 'Open shop' : 'Open gym';
+    return [
+      this.sh.shows('test') ? button({ icon: 'check', label: 'Test', k: 'test', cls: 'chunky test', title: 'A free try with a few letters (T)', act: () => p.test() }) : null,
+      this.sh.shows('open') ? button({ icon: 'play', label: word, k: 'open', cls: 'go', title: 'Let the customers in (Space)', act: () => p.operate() }) : null,
+    ];
+  }
+
+  private during(p: Play): (Node | null)[] {
+    const faster = (): void => { p.speed = p.speed === 1 ? 2 : p.speed === 2 ? 4 : 1 as Speed; this.sh.cue('click'); this.refresh(); };
+    return [
+      button({ icon: 'stop', label: 'Stop', k: 'stop', cls: 'chunky', title: 'Stop, and go back to building', act: () => { p.stop(); this.sh.cue('close'); this.sh.refresh(); } }),
+      this.sh.shows('step') && p.paused ? button({ icon: 'step', aria: 'A quarter second forward', k: 'step', cls: 'chunky', act: () => p.nudge() })
+        : this.sh.shows('speed') ? button({ label: `${p.speed}×`, aria: `Speed ${p.speed} times. Change it`, k: 'speed', cls: 'chunky speed', act: faster }) : null,
+      button({ icon: p.paused ? 'play' : 'pause', label: p.paused ? 'Go on' : 'Pause', k: 'pause', cls: 'go' + (p.paused ? ' nudge' : ''), title: 'Pause or go on (Space)', act: () => p.togglePause() }),
+    ];
+  }
+}
+
+/** Right edge: undo and the view, once there is enough on the floor to need them. */
+export class Tools extends Part {
+  constructor(private readonly sh: Shell) { super('tools'); }
+  protected signature(): string {
+    const p = this.sh.game.play;
+    return p ? [p.rev, p.stage, p.history.peekUndo() === null, p.history.peekRedo() === null, this.sh.input.panMode, this.sh.rail.open].join('|') : '';
+  }
+  protected render(): (Node | null)[] {
     const p = this.sh.game.play;
     if (!p) return [];
+    const undo = p.history.peekUndo() !== null;
+    const redo = p.history.peekRedo() !== null;
+    const view = this.sh.shows('view');
     return [
-      button({ icon: 'undo', aria: 'Undo', k: 'undo', off: p.history.peekUndo() ? false : 'Nothing to undo', act: () => p.undo() }),
-      button({ icon: 'redo', aria: 'Redo', k: 'redo', off: p.history.peekRedo() ? false : 'Nothing to redo', act: () => p.redo() }),
-      button({ icon: 'minus', aria: 'Zoom out', k: 'zout', cls: 'wide', act: () => this.sh.zoom(1 / 1.25) }),
-      button({ icon: 'plus', aria: 'Zoom in', k: 'zin', cls: 'wide', act: () => this.sh.zoom(1.25) }),
-      button({ icon: 'frame', aria: 'Show the whole floor (F)', k: 'frame', act: () => this.sh.frame() }),
-      button({ icon: 'hand', aria: 'Move the view with one finger', k: 'pan', cls: 'touch', pressed: this.sh.input.panMode, act: () => { this.sh.input.panMode = !this.sh.input.panMode; this.refresh(); } }),
-      button({ icon: 'chart', label: 'Details', aria: this.sh.rail.open ? 'Close the details panel' : 'Open the details panel', k: 'rail', cls: 'railbtn', pressed: this.sh.rail.open, act: () => { this.sh.rail.open = !this.sh.rail.open; this.sh.cue(this.sh.rail.open ? 'open' : 'close'); this.sh.refresh(); } }),
+      this.sh.shows('undo') && undo ? button({ icon: 'undo', aria: 'Undo', k: 'undo', act: () => p.undo() }) : null,
+      this.sh.shows('undo') && redo ? button({ icon: 'redo', aria: 'Redo', k: 'redo', act: () => p.redo() }) : null,
+      view ? button({ icon: 'plus', aria: 'Zoom in', k: 'zin', cls: 'mouse', act: () => this.sh.zoom(1.25) }) : null,
+      view ? button({ icon: 'minus', aria: 'Zoom out', k: 'zout', cls: 'mouse', act: () => this.sh.zoom(1 / 1.25) }) : null,
+      view ? button({ icon: 'frame', aria: 'See the whole floor (F)', k: 'frame', act: () => this.sh.frame() }) : null,
+      view ? button({ icon: 'hand', aria: 'Move the view with one finger', k: 'pan', cls: 'touch', pressed: this.sh.input.panMode, act: () => { this.sh.input.panMode = !this.sh.input.panMode; this.refresh(); } }) : null,
+      this.sh.shows('details') ? button({ icon: 'chart', aria: this.sh.rail.open ? 'Close the details' : 'Details', k: 'rail', pressed: this.sh.rail.open, act: () => { this.sh.rail.open = !this.sh.rail.open; this.sh.cue(this.sh.rail.open ? 'open' : 'close'); this.sh.refresh(); } }) : null,
     ];
   }
 }

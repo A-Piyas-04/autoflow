@@ -1,8 +1,9 @@
 import type { Cue } from '../audio/cues';
-import { PORT_NAME, def } from '../content/machines';
-import { machineOf } from '../core/graph';
 import type { MachineType } from '../core/types';
 import type { Game } from '../game/game';
+import type { Point } from '../game/coach';
+import { shows } from '../game/reveal';
+import type { Piece } from '../game/reveal';
 import type { Rect, Stage } from '../render/stage';
 import { button } from './button';
 import { CoachView } from './coachview';
@@ -10,40 +11,41 @@ import { Covers } from './covers';
 import { Dialogs } from './dialogs';
 import { Part, h } from './dom';
 import type { FloorInput } from './floorInput';
-import { Strip, ToolCluster, TopBar } from './hud';
+import { Actions, Corner, Day, Purse, Tools } from './hud';
 import { bindKeys } from './keys';
 import { Labels } from './labels';
 import { Modals, Toasts } from './modal';
+import { Pointer } from './pointer';
+import { Popup } from './popup';
 import { Rail } from './rail';
 import { Screens } from './screens';
 import type { RailTab, SettingsTab, Shell, Tone } from './shell';
 import { Tray } from './tray';
 
-const SAVE_TEXT = { saved: 'Saved', saving: 'Saving', failed: 'Not saved', conflict: 'Not saved', blocked: 'Not saved' } as const;
-
+/** Saving is silent. This only shows up when it does not work. */
 class SaveMark extends Part {
   constructor(private readonly sh: Shell) { super('savemark'); }
   protected signature(): string { return this.sh.game.store.status + this.sh.game.screen; }
   protected render(): Node[] {
     const { status } = this.sh.game.store;
-    const bad = status !== 'saved' && status !== 'saving';
-    return [button({ icon: bad ? 'warn' : 'save', label: SAVE_TEXT[status], k: 'save', cls: 'quiet small' + (bad ? ' bad' : ''), title: 'Save & backup', act: () => this.sh.settings('save') })];
+    if (status === 'saved' || status === 'saving') return [];
+    return [button({ icon: 'warn', label: 'Not saved', k: 'save', cls: 'small bad', title: 'Save & backup', act: () => this.sh.settings('save') })];
   }
 }
 
 /** What the player is holding, and how to put it down. Also the cancel button for touch. */
 class HandNote extends Part {
-  constructor(private readonly sh: Shell) { super('handnote'); }
+  /** `taught`: a lesson is already saying where it goes. */
+  constructor(private readonly sh: Shell, private readonly taught: () => boolean) { super('handnote'); }
   protected signature(): string {
     const p = this.sh.game.play;
-    return p?.tool && !this.sh.game.cover ? JSON.stringify(p.tool) : '';
+    return p?.tool && !this.sh.game.cover ? JSON.stringify(p.tool) + this.taught() : '';
   }
   protected render(): Node[] {
     const p = this.sh.game.play;
     const t = p?.tool;
-    if (!p || !t || this.sh.game.cover) return [];
-    const from = t.kind === 'wire' ? machineOf(p.graph, t.from) : undefined;
-    const text = t.kind === 'place' ? `Choose a tile for ${def(t.type).name}` : t.kind === 'move' ? 'Choose a new tile' : `Choose where "${from ? PORT_NAME[t.port] : ''}" from ${from ? def(from.type).name : ''} goes`;
+    if (!p || !t || this.sh.game.cover || this.taught()) return [];
+    const text = t.kind === 'wire' ? 'Tap a machine' : 'Tap a tile';
     return [h('span', {}, text), button({ icon: 'close', label: 'Cancel', k: 'cancel', cls: 'small', act: () => { p.tool = null; this.sh.refresh(); } })];
   }
 }
@@ -51,7 +53,7 @@ class HandNote extends Part {
 /** The whole interface: builds every part, and is the shell they talk to. */
 export class App implements Shell {
   thumbs: Partial<Record<MachineType, string>> = {};
-  rail: { open: boolean; tab: RailTab } = { open: window.innerWidth >= 1400, tab: 'ops' };
+  rail: { open: boolean; tab: RailTab } = { open: false, tab: 'ops' };
   onCue: (name: Cue) => void = () => undefined;
   onSettings: () => void = () => undefined;
   readonly modals = new Modals();
@@ -60,9 +62,13 @@ export class App implements Shell {
   readonly coach: CoachView;
   private readonly tray: Tray;
   private readonly railPart: Rail;
-  private readonly strip: Strip;
-  private readonly top: TopBar;
-  private readonly cluster: ToolCluster;
+  readonly popup: Popup;
+  readonly pointer = new Pointer();
+  /** What the hand on the screen is showing right now. */
+  aim: Point | undefined;
+  private readonly day: Day;
+  private readonly corner: Corner;
+  private readonly actions: Actions;
   private readonly screens: Screens;
   private readonly covers: Covers;
   private readonly parts: Part[];
@@ -76,26 +82,36 @@ export class App implements Shell {
     this.coach = new CoachView(this);
     this.tray = new Tray(this);
     this.railPart = new Rail(this);
-    this.strip = new Strip(this);
-    this.top = new TopBar(this);
-    this.cluster = new ToolCluster(this);
+    this.day = new Day(this);
+    this.corner = new Corner(this);
+    this.actions = new Actions(this);
+    this.popup = new Popup(this);
+    const purse = new Purse(this);
+    const tools = new Tools(this);
     this.screens = new Screens(this);
     this.covers = new Covers(this);
-    const hand = new HandNote(this);
+    const hand = new HandNote(this, () => this.coach.line()?.lesson === true);
     const save = new SaveMark(this);
-    this.parts = [this.top, this.strip, this.railPart, this.tray, this.cluster, this.coach, this.covers, hand, this.screens, save];
-    this.play.append(this.labels.el, this.top.el, this.strip.el, this.railPart.el, this.coach.el, this.cluster.el, hand.el, this.tray.el);
+    this.parts = [this.corner, this.day, purse, tools, this.railPart, this.tray, this.actions, this.popup, this.coach, this.covers, hand, this.screens, save];
+    this.play.append(this.labels.el, this.popup.el, this.corner.el, this.day.el, purse.el, tools.el, this.tray.el, this.coach.el, this.actions.el, hand.el, this.railPart.el, this.pointer.el);
     root.append(this.play, this.covers.el, this.screens.el, save.el, this.modals.el, this.toasts.el, this.alive);
     this.modals.onChange = () => this.shade();
-    input.onSelect = () => {
-      if (window.innerWidth >= 900 || this.rail.open) this.showRail('machine');
-      else this.refresh();
+    input.onSelect = (dropped) => {
+      // A machine just put down is waiting for its wire, not for a menu on top of it.
+      if (dropped && game.play) game.play.selection = null;
+      if (this.rail.open && !dropped) this.rail.tab = 'machine';
+      this.refresh();
     };
     bindKeys(this, this.modals, input, this.tray);
   }
 
   // ---- shell ---------------------------------------------------------------------------
 
+  get guided(): boolean { return this.game.data.settings.hints; }
+  shows(piece: Piece): boolean {
+    const p = this.game.play;
+    return p !== null && shows(p, piece, this.guided);
+  }
   cue(name: Cue): void { this.onCue(name); }
   say(text: string, tone: Tone = 'info'): void { this.toasts.say(text, tone, this.game.now); }
   announce(text: string): void { this.alive.textContent = text; }
@@ -139,6 +155,8 @@ export class App implements Shell {
     this.root.dataset.rail = this.rail.open ? 'open' : 'shut';
     this.root.dataset.mode = play?.mode ?? 'build';
     this.play.hidden = !on;
+    if (on && !cover) this.coach.halt();
+    this.aim = on && !cover ? this.coach.line()?.point : undefined;
     for (const p of this.parts) p.refresh();
     this.shade();
     const q = play?.question;
@@ -148,39 +166,31 @@ export class App implements Shell {
     }
     if (this.game.store.status === 'conflict' && !this.conflictShown) this.dialogs.conflict();
     this.conflictShown = this.game.store.status === 'conflict';
-    this.point();
-  }
-
-  /** Highlights the control the current lesson talks about. */
-  private point(): void {
-    this.play.dataset.point = this.coach.line()?.point ?? '';
   }
 
   private shade(): void {
     for (const el of [this.play, this.screens.el]) el.inert = this.modals.open || (el === this.play && this.game.cover !== null);
   }
 
-  /** The part of the window the floor may use: whatever the panels leave. */
+  /** The part of the window the floor may use: whatever the pieces around it leave. */
   free(): Rect {
     const w = window.innerWidth;
     const hgt = window.innerHeight;
+    const box = (el: Element | null): DOMRect | null => {
+      const r = el?.getBoundingClientRect();
+      return r && r.height > 0 ? r : null;
+    };
     if (this.game.screen !== 'play') {
-      const box = this.screens.el.querySelector('.screen')?.getBoundingClientRect();
-      if (!box || w < 900) return { x: 0, y: 0, w, h: hgt * (this.game.screen === 'title' ? 0.5 : 1) };
-      const x = Math.min(box.right, w * 0.72);
-      return { x, y: 0, w: w - x, h: hgt };
+      const top = box(this.screens.el.querySelector('.logo'))?.bottom ?? 0;
+      const floor = box(this.screens.el.querySelector('.title-menu'))?.top ?? hgt;
+      return this.game.screen === 'title' ? { x: 0, y: top, w, h: Math.max(160, floor - top) } : { x: 0, y: 0, w, h: hgt };
     }
-    if (this.game.cover) {
-      const sheet = this.covers.el.querySelector('.sheet')?.getBoundingClientRect();
-      if (!sheet) return { x: 0, y: 24, w, h: hgt - 150 };
-      return w < 900 ? { x: 0, y: 0, w, h: Math.max(120, sheet.top) } : { x: sheet.right, y: 24, w: w - sheet.right - 24, h: hgt - 48 };
-    }
-    const top = Math.max(this.strip.el.getBoundingClientRect().bottom, this.top.el.getBoundingClientRect().bottom) + 4;
-    const tray = this.tray.el.getBoundingClientRect();
-    const rail = this.railPart.el.getBoundingClientRect();
-    const side = this.rail.open && rail.left > w * 0.4 && rail.height > 0;
-    const sheet = this.rail.open && !side && rail.height > 0;
-    const floor = Math.min(tray.height > 0 ? tray.top : hgt, sheet ? rail.top : hgt);
+    if (this.game.cover === 'incident') return { x: 0, y: 24, w, h: hgt - 190 };
+    const small = w < 900 && hgt > w;
+    const top = Math.max(small ? box(this.corner.el)?.bottom ?? 0 : 0, box(this.day.el)?.bottom ?? 0, 60) + 6;
+    const rail = this.rail.open ? box(this.railPart.el) : null;
+    const side = rail !== null && rail.left > w * 0.4;
+    const floor = Math.min(box(this.tray.el)?.top ?? hgt, small ? box(this.actions.el)?.top ?? hgt : hgt, rail && !side ? rail.top : hgt);
     return { x: 8, y: top, w: Math.max(120, (side ? rail.left : w) - 16), h: Math.max(120, floor - top - 12) };
   }
 }

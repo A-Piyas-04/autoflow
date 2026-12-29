@@ -37,13 +37,35 @@ once per medal.
 | 6 | Pulse Gym | Rate limits, retries, remembering who was asked |
 | 7 | Pulse Gym | Duplicate copies and duplicate deliveries |
 
+## One thing at a time
+The screen is a game table, not a dashboard. The floor fills it; the rest sits in corners:
+menu and goals top left, the day top middle, coins top right, Patch bottom left, the shelf
+bottom middle, one big button bottom right.
+
+- Levels 1 and 2 are lessons (`content/lessons.ts`): one short instruction, a hand that shows
+  the move, and only the machines that step needs.
+- Controls join later (`game/reveal.ts`): undo, test and speed on level 2, view and details on
+  level 3, single steps on level 5. The shop opens after level 1, free play and blueprints
+  after level 3.
+- Goals are icons with live counts (`game/goals.ts`), so nobody has to remember the brief.
+- Choosing a machine opens a small menu beside it. Longer explanations are behind "Why?",
+  "Numbers", "In real life" or the details panel, never in the way.
+- The big Menu button, `P` or `Esc` pauses: resume, start over, levels, main menu, settings.
+
+Where this differs from the panel layout in `AUTOFLOW_2.0/`, this page wins.
+
+## Music
+One slow tune (`audio/tune.ts`) in four layers. The layers are made once after the first
+click, start together and loop without a gap; a busy shift only fades layers in. Nothing is
+scheduled while playing, so a slow frame cannot interrupt it.
+
 ## Rules the simulation keeps
 50 ms ticks, plain JSON state, a seeded generator. The same floor and seed give the same
 shift at any speed, across pauses, and after a reload. Nothing vanishes silently: a message
 ends at an action, at an exit nobody wired, or in the trace as lost, with a cause.
 
 ## Tone
-Plain, short, dry. Patch says one thing at a time and never the answer; hints come in three
+Plain, short, dry. If it needs a paragraph, it needs a picture or a number instead. Patch says one thing at a time and never the answer; hints come in three
 steps and only when asked.
 
 ## Not built

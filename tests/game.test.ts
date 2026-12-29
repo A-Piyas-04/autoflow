@@ -105,7 +105,7 @@ describe('building and running', () => {
     const said: string[] = [];
     p.listen = (e) => { if (e.k === 'say') said.push(e.text); };
     expect([p.place('email', 1, 0), p.place('email', 2, 0), p.place('email', 3, 0)]).toEqual([true, true, false]);
-    expect(said).toEqual(['Not enough budget: 20 CR short.']);
+    expect(said).toEqual(['20 coins short.']);
     p.undo();
     expect(p.left).toBe(180);
   });
@@ -121,7 +121,7 @@ describe('building and running', () => {
     if (!sim) throw new Error('no shift');
     while (sim.s.machines[2].jobs.length === 0) { p.paused = false; p.advance(50); }
     expect(p.remove({ kind: 'machine', id: 2 })).toBe(false);
-    expect([p.question?.yes, p.graph.machines.length]).toEqual(['Change and restart', 3]);
+    expect([p.question?.yes, p.graph.machines.length]).toEqual(['Restart', 3]);
     p.question?.act();
     expect([p.graph.machines.length, p.sim?.s.now]).toEqual([2, 0]);
   });
@@ -158,18 +158,38 @@ describe('building and running', () => {
 describe('Patch', () => {
   it('walks through the first contract step by step, then keeps quiet', () => {
     const p = new Play(mission('bakery-1'), null, false);
-    const id = (): string | undefined => notice(p, true)?.id;
-    expect(id()).toBe('l-pick');
+    p.stage = 1;
+    const now = (): string => { const l = notice(p, true); return `${l?.id} ${l?.point?.at}`; };
+    expect(now()).toBe('l-0 card');
     p.tool = { kind: 'place', type: 'email' };
-    expect(id()).toBe('l-place');
+    expect(now()).toBe('l-0 tile');
     p.tool = null;
     p.place('email', 2, 1);
-    expect(id()).toBe('l-wire');
+    expect(now()).toBe('l-1 wire');
     p.connect(1, 'out', 2);
-    expect(id()).toBe('l-test');
-    p.test();
+    expect(now()).toBe('l-2 button');
+    p.operate();
     finish(p);
-    expect(id()).toBe('l-open');
+    expect(notice(p, true)?.lesson).toBeUndefined();
+  });
+  it('stops the first rush once to teach the upgrade, and only while it is needed', () => {
+    const p = new Play(mission('bakery-1'), null, false);
+    p.stage = 1;
+    p.place('email', 2, 1);
+    p.connect(1, 'out', 2);
+    p.selection = null;
+    p.operate();
+    while (p.running && !notice(p, true)) p.advance(50);
+    expect(notice(p, true)).toMatchObject({ id: 'r-slow', halt: true, point: { at: 'machine', id: 2 } });
+    p.togglePause();
+    p.selection = { kind: 'machine', id: 2 };
+    expect(notice(p, true)?.point).toEqual({ at: 'button', k: 'm-up' });
+    expect(p.upgrade(2, 2)).toBe(true);
+    expect(notice(p, true)?.id).toBe('r-go');
+    p.togglePause();
+    expect(notice(p, true)).toBeNull();
+    finish(p);
+    expect(p.last?.report.passed).toBe(true);
   });
   it('names the first cause after a failed test, not the answer', () => {
     const p = new Play(mission('bakery-2'), null, false);
@@ -178,6 +198,7 @@ describe('Patch', () => {
     p.test();
     finish(p);
     expect(notice(p, true)?.text).toMatch(/never|not/);
+    expect(notice(p, true)?.why?.cause.length).toBeGreaterThan(8);
   });
 });
 

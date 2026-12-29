@@ -1,14 +1,17 @@
 import './ui/base.css';
+import './ui/hud.css';
 import './ui/play.css';
+import './ui/covers.css';
 import './ui/screens.css';
 import { Cues } from './audio/cues';
 import { Mixer } from './audio/mixer';
-import { Room, Score } from './audio/score';
+import { Score } from './audio/score';
 import { applyCssPalette, setColourBlind } from './art/palette';
 import { MISSIONS } from './content/missions';
 import { machineOf } from './core/graph';
+import { tileCentre } from './core/layout';
 import { Game } from './game/game';
-import type { PlayEvent } from './game/play';
+import type { Play, PlayEvent } from './game/play';
 import { isDone } from './game/progress';
 import { Store, browserStorage } from './persistence/store';
 import { FloorView } from './render/floor';
@@ -17,6 +20,7 @@ import { photograph } from './render/thumbs';
 import { WorkshopView } from './render/workshop';
 import { App } from './ui/app';
 import { FloorInput } from './ui/floorInput';
+import type { Anchor } from './ui/popup';
 
 const MAX_FRAME = 100;
 const UI_EVERY = 125;
@@ -39,7 +43,6 @@ class Main {
   private readonly mixer = new Mixer();
   private readonly cues = new Cues(this.mixer);
   private readonly score = new Score(this.mixer);
-  private readonly hum = new Room(this.mixer);
   private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
   private last = 0;
   private uiAt = 0;
@@ -49,6 +52,7 @@ class Main {
   private shown: unknown = null;
   private look = '';
   private lost = false;
+  private readonly anchor: Anchor = { x: 0, y: 0 };
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.applyColours();
@@ -142,18 +146,18 @@ class Main {
     }
     const good = r.problems.length === 0 && r.drained;
     this.cues.play(good ? 'coin' : 'short');
-    this.app.say(good ? `All ${r.handled.of} test customers handled.` : `${r.handled.ok} of ${r.handled.of} test customers handled. Operations shows why.`, good ? 'good' : 'bad');
-    if (!good && window.innerWidth >= 900) this.app.showRail('ops');
+    this.app.say(good ? `Test passed: ${r.handled.of} of ${r.handled.of}!` : `${r.handled.ok} of ${r.handled.of} handled.`, good ? 'good' : 'bad');
+    if (!good && !this.app.guided && this.app.shows('details')) this.app.showRail('ops');
   }
 
   /** What the save system did while loading, if the player should know. */
   private welcome(): void {
     const { origin, problem, status } = this.game.store;
     const say = (t: string, tone: 'info' | 'bad' | 'good'): void => this.app.say(t, tone);
-    if (origin === 'migrated') say('Your progress from the first AUTOFLOW came along. A copy of the old save is kept.', 'good');
-    else if (origin === 'recovered') say('The newest save was damaged, so the one before it was loaded.', 'bad');
-    else if (origin === 'lost') say(`The save could not be read (${problem}). It is kept aside, and a new game was started.`, 'bad');
-    else if (status === 'blocked') say('This browser does not store the game. Export a backup before you close the tab.', 'bad');
+    if (origin === 'migrated') say('Your old progress came along.', 'good');
+    else if (origin === 'recovered') say('The newest save was damaged. The one before it was loaded.', 'bad');
+    else if (origin === 'lost') say(`The save could not be read (${problem}). It is kept aside.`, 'bad');
+    else if (status === 'blocked') say('This browser does not store the game. Export a backup before you leave.', 'bad');
   }
 
   // ---- window -----------------------------------------------------------------------------------
@@ -182,7 +186,7 @@ class Main {
       const p = this.game.play;
       if (p?.running && !p.paused) p.togglePause();
       this.game.saveNow();
-      this.app.say('The graphics card let go of the picture. Your floor is saved, and the picture returns by itself.', 'bad');
+      this.app.say('The picture was lost for a moment. Your floor is saved.', 'bad');
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.lost = false;
@@ -194,7 +198,7 @@ class Main {
 
   private unlock(): void {
     this.mixer.unlock();
-    this.hum.start();
+    void this.score.start();
   }
 
   // ---- frames ------------------------------------------------------------------------------------
@@ -217,7 +221,6 @@ class Main {
     const p = this.game.screen === 'play' ? this.game.play : null;
     const waiting = p?.sim?.queued() ?? 0;
     this.score.want(!p?.running ? 'calm' : waiting > 14 ? 'strain' : 'work');
-    this.score.pump();
   }
 
   frame(now: number): void {
@@ -229,6 +232,7 @@ class Main {
     this.scene();
     if (this.game.play && p === this.game.play) this.drawFloor(alpha, dt);
     else this.room.sync(dt, this.reduced, this.game.screen === 'title' || this.game.screen === 'ending');
+    this.pace(now);
     this.stage.update(dt, this.reduced);
     if (!this.lost) this.stage.render();
     this.slowWork(now);
@@ -240,7 +244,35 @@ class Main {
     this.floor.sync(p, alpha, this.input.hand, dt, this.reduced);
     this.stage.setExtent(this.floor.extent);
     this.app.labels.sync(this.game.cover === 'brief' || this.game.cover === 'results' ? null : p, this.stage, this.input.hand.machine, this.game.data.settings.labels === 'always');
+    this.app.popup.place(this.beside(p), 64, window.innerHeight - 8);
+    this.app.pointer.sync(p, this.app.aim, this.stage, this.game.now, this.reduced);
     this.stage.canvas.style.cursor = this.input.cursor;
+  }
+
+  /** Where the chosen machine or wire is on the screen, for the menu next to it. */
+  private beside(p: Play): Anchor | null {
+    const sel = p.selection;
+    if (!sel) return null;
+    if (sel.kind === 'machine') {
+      const m = machineOf(p.graph, sel.id);
+      if (!m) return null;
+      const c = tileCentre(p.graph, m.x, m.y);
+      this.stage.project(c.x, 1.1, c.z, this.anchor);
+      return this.anchor;
+    }
+    const mid = this.floor.wireMiddle(sel.id);
+    if (!mid) return null;
+    this.stage.project(mid.x, mid.y, mid.z, this.anchor);
+    return this.anchor;
+  }
+
+  /** Must run before drawing: a new resolution empties the canvas, and drawing first would show a black frame. */
+  private pace(now: number): void {
+    this.frames++;
+    if (now - this.fpsAt < 1000) return;
+    this.stage.adapt((this.frames * 1000) / (now - this.fpsAt));
+    this.frames = 0;
+    this.fpsAt = now;
   }
 
   /** Things that do not need sixty updates a second. */
@@ -248,12 +280,6 @@ class Main {
     this.mood();
     this.game.store.pump(now);
     this.app.toasts.tick(now);
-    this.frames++;
-    if (now - this.fpsAt >= 1000) {
-      this.stage.adapt((this.frames * 1000) / (now - this.fpsAt));
-      this.frames = 0;
-      this.fpsAt = now;
-    }
     if (now - this.uiAt < UI_EVERY) return;
     this.uiAt = now;
     this.app.refresh();
