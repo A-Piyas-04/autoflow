@@ -1,26 +1,24 @@
 ---
 name: autoflow-save
-description: Read, write, validate or migrate AUTOFLOW's localStorage save (solved levels, options). Use whenever persistence, settings or progression is touched.
+description: Read, write, validate, migrate, export or import AUTOFLOW's save. Use whenever persistence, settings, progression, backups or blueprints are touched.
 ---
 # AUTOFLOW save
 
-Single key: `autoflow.save.v2`. Shape in `src/core/storage.ts`:
-`{ v: 2, done: string[], stars: Record<string, number>, options }`.
-`done` holds the ids of solved levels (rows of `src/scenes/flow/levels.ts`); a level is
-open when the one before it is solved. `stars` holds each solved level's best rating,
-an integer 1 to 3; `award()` only ever raises it, and New game (`resetProgress()`) clears
-it with `done`. Options: `sound`, `reducedMotion`, `cbPalette`, `hints` (guide tips) and
-the volumes `volume`, `sfx`, `ambience`, each 0 to 1.
+One JSON envelope in `localStorage` under `autoflow.save.v2`, plus `autoflow.save.previous`
+(fallback) and `autoflow.save.legacy` (the first game's text, untouched). The key's name is
+old; `format: "autoflow-save"` and `schemaVersion` say what is inside.
 
 ## Rules
-- Every storage call is wrapped in try/catch. On any failure, fall back to an in-memory
-  save and continue silently. The game must be fully playable with localStorage throwing
-  on every call - there is a test for this.
-- Validate field by field after parsing. Any missing or wrong-typed field takes the
-  default. Never trust stored data: volumes are clamped to 0..1, and `stars` keeps only
-  integer ratings 1 to 3, at most 64 entries.
-- All loads route through `migrate(raw)`. A v1 save (the old arcade game) keeps its options
-  and loses everything else.
-- Write when a level is solved, on toggle change, when a slider is let go (its `change`
-  event, never `input`), on quit and on `visibilitychange`. Never per frame.
-- Renaming a level id loses that level's progress: do not rename shipped ids.
+- Nothing is trusted. Everything read from storage or a file goes through the decoders in
+  `persistence/schema.ts`, which rebuild the value field by field.
+- To change the shape: raise `SCHEMA_VERSION`, add the step to `STEPS` in `migrate.ts`, and
+  add an old save to `tests/save.test.ts`. A new optional setting only needs `or(...)`.
+- Only `Store` touches storage. Call `game.touch()` after an edit (written after a short
+  pause) and `game.saveNow()` at moments that matter. `store.gather` puts the live floor into
+  the data just before each write.
+- A failed write never stops the game: the status says "Not saved" and exporting still works.
+- Never overwrite a newer save from another tab. Status `conflict` stops saving until the
+  player chooses.
+- Import shows what is inside, asks, writes, and only then replaces the running game.
+- Rewards are keyed (`first:<id>`, `silver:<id>`, `gold:<id>`), so nothing is paid twice.
+- Reset removes the game's own keys, never `localStorage.clear()`.

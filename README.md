@@ -1,106 +1,84 @@
-# AUTOFLOW
+# AUTOFLOW 2.0
 
-**Wire it up. Keep it flowing.**
+Small businesses are drowning in messages. You build them the machines that answer: place
+machines on a workshop floor, wire them together, test them for free, then open the doors
+and keep the system running through the rush.
 
-An endless browser arcade game about building automations. Messages arrive on the left,
-ride belts through the machines you drop on the grid, and have to leave on the right
-carrying the right processing stamps in the right order. You build and repair the line
-*while it runs*. Three mistakes and the run is over.
+A single-player browser game in TypeScript and Three.js. No server, no account, no
+telemetry. Models, textures and sound are all made in code.
 
-Rendered in real 3D with Three.js over a DOM heads-up display, in a glossy "toy plastic"
-style: moulded candy-coloured machines on a tabletop board under studio lighting.
+## Run, test, build
 
-**Zero asset files.** Every mesh is built from parametric geometry at runtime, every
-texture is painted onto a canvas in code, every sound is synthesised with the Web Audio
-API. The repo contains no image, model, font or audio file.
-
-## Run it
+Node 20 or newer.
 
 ```bash
-npm install
+npm ci
 npm run dev        # dev server, prints a localhost URL
+npm test           # Vitest, a few seconds, no browser needed
+npm run build      # typecheck, then a static site in dist/
+npm run preview    # serve dist/ locally
+npx vite-node tests/tune.ts   # balance table: every reference solution on every contract
 ```
 
-## Build it
+## Deploy to Vercel
 
-```bash
-npm run build      # typechecks, then emits ./dist
-npm run preview    # serves ./dist
-```
+Import the repository; `vercel.json` already sets everything (`npm ci`, `npm run build`,
+`dist`, one-year caching for hashed assets, revalidation for the page). There are no
+environment variables, functions or rewrites. Any static host works the same way.
 
-`dist/` is a static folder. It works from a web host or opened directly from disk
-(`file://`), and weighs about 160 KB gzipped — roughly 140 KB of that is Three.js.
-WebGL is required; if the browser cannot open a 3D canvas the page says so plainly.
+Saves belong to one web address: a preview deployment does not see the progress made on
+the production address. Move it with a backup file.
 
-## Test it
+## Playing
 
-```bash
-npm test           # Vitest, logic only, runs in about a second
-```
-
-The suite covers routing, gate splits, blocking, stamp validation for every parcel kind,
-spam handling, scoring and strikes, the wave curve, every glitch fault and its fix, the
-save file (including a `localStorage` that throws on every call), determinism under a
-fixed seed, the scene/HUD contract for all three modes, the difficulty curve, and a
-headless pass that builds and animates every 3D scene graph without a GPU.
-
-## The three modes
-
-| Mode | What you do |
-|------|-------------|
-| **THE LINE** | Place, rotate and route machines so each kind of message collects its own chain of stamps. |
-| **FRONT DESK** | Triage an inbox against draining patience bars, and automate the card types you can. |
-| **PATCH SHOP** | Read a complaint in plain words, inspect a broken five-machine line, accuse the culprit. |
-
-Best scores per mode are the only progression; they are carved on the buildings in the hub
-and unlock purely cosmetic detail at 100 / 300 / 600 / 1000 / 2000 points.
-
-## Controls
+- Seven contracts for two clients, each with several workable designs and three medals.
+- A sandbox with every machine, no budget, and traffic you control.
+- Tests are free. A failed shift costs nothing and keeps your floor.
 
 | Input | Action |
-|-------|--------|
-| Click a tray slot, or `1`–`9` | select a machine |
-| Click a cell | place the selected machine (belts can be dropped over, machines cannot) |
-| Drag with the belt selected | paint a run of belts, auto-facing along the drag |
-| `R` / two-finger tap | rotate the machine under the cursor |
-| `C` | cycle a Gate's lamp colour |
-| Right-click / `X` / long-press | remove the machine under the cursor (refunded to the tray) |
-| `W` | arm the wrench in Patch Shop, then click the machine you accuse |
-| Click a glitched machine twice | fix it (a `BACKLOG` wants three taps, or one parcel through any Clock) |
-| `Space` | start a run, or restart after a run ends |
-| `Esc` | back to the hub |
-| `M` | mute |
+|---|---|
+| Drag a card onto the floor, or click it and then a tile | Place a machine |
+| Drag from an exit to a machine, or click one and then the other | Connect |
+| Drag empty floor, scroll | Look around, zoom |
+| Two fingers | Move and zoom on touch |
+| `1`-`9` | Pick a machine from the tray |
+| Arrow keys, `Enter` | Move the tile cursor; place, choose or connect |
+| `C` | Start a wire from the chosen machine; again for its next exit |
+| `Space` | Open the shift, pause, resume |
+| `T` | Run the test batch |
+| `R`, `Delete` | Rotate, remove |
+| `Ctrl`/`Cmd` `Z`, with `Shift` | Undo, redo |
+| `F`, `+`, `-` | Show the whole floor, zoom |
+| `P`, `M`, `Esc` | Pause menu, sound, let go or go back |
 
-Leaving the tab pauses the game; coming back resumes it with a 3-2-1 count-in.
+The Details panel lists every machine and can connect them from a list, so nothing needs a
+pointer.
+
+## Saving
+
+Progress is saved in this browser's `localStorage`, shortly after every change, every 12
+seconds during a shift, and when the tab is hidden. A shift comes back paused where it was.
+
+- Clearing the browser's site data deletes the save. Private windows forget it on closing.
+- **Settings, Save & backup** exports everything to a `.autoflow.json` file and restores it,
+  after showing what is inside. That is also how to move to another device.
+- If two tabs are open, the older one stops saving and asks which game to keep.
+- A save from the first AUTOFLOW is converted automatically and its original text is kept.
 
 ## Layout
 
 ```
 src/
-  core/     fixed-tick loop, input intents, scene + view contracts, seeded rng, audio, save
-  art/      palette (the one source of colour) and the canvas helpers textures are painted with
-  scenes/   pure simulation: hub, line (mode A), frontdesk (mode B), patchshop (mode C)
-  three/    the renderer: stage and lighting, geometry/material caches, machine models,
-            procedural textures, one view per mode
-  ui/       DOM heads-up display, title menu, glossary
-  data/     parcel kinds, glossary copy
-tests/      Vitest suites, a headless run harness, and a GPU-free scene-graph pass
+  core/         the simulation: graph, fixed-tick engine, traffic, grading (pure, no DOM, no three)
+  content/      tables: machines, contracts, messages, sandbox, technology
+  game/         one floor (play.ts), the whole game (game.ts), rewards, Patch's advice
+  persistence/  schema and validation, migration, autosave, backup files
+  render/       Three.js: stage, machines, cables, messages, workshop
+  audio/        Web Audio mixer, effects, adaptive music
+  ui/           DOM interface, keyboard, pointer and touch input
+  art/          the palette, the only source of colour
+tests/          Vitest suites, reference solutions, balance table
 ```
 
-Simulation never imports `three` and never touches the DOM; views only read the
-simulation; the HUD only reads the model a scene fills in. That split is what lets the
-whole game be tested without a browser.
-
-`docs/AUTOFLOW_BUILD_SPEC.md` is the design source of truth for *behaviour*; its
-technology section (zero dependencies, Canvas2D, 120 KB) was deliberately superseded by
-the move to 3D. `CLAUDE.md` and `.claude/skills/` hold the current working rules.
-
-## Accessibility
-
-- Colour never carries meaning alone: every parcel kind pairs its colour with a glyph, and
-  a colour-blind palette toggle swaps hues only (it reloads the page to re-mould the
-  materials).
-- `prefers-reduced-motion` and the in-game motion toggle drop screen shake, particles and
-  glitch flicker while keeping every state change readable.
-- Playable down to 360 px wide with touch only; the camera pulls back on narrow screens,
-  the HUD reflows, and touch targets stay at or above 44 px.
+`docs/DESIGN.md` says what the game is, `CLAUDE.md` holds the working rules. The Blender
+scripts and model in `blender/` belong to the first game and are not used by this one.

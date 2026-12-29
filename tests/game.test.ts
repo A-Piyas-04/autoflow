@@ -1,184 +1,207 @@
 import { describe, expect, it } from 'vitest';
-import { coach } from '../src/scenes/flow/coach';
-import { slotX, slotZ } from '../src/scenes/flow/layout';
-import { FlowScene } from '../src/scenes/flow/scene';
-import { allResolved, step } from '../src/scenes/flow/sim';
-import { rate, starCount } from '../src/scenes/flow/stars';
-import { addNode, connect, newRun, resetTraffic } from '../src/scenes/flow/state';
-import { nullView } from '../src/core/views';
-import { stubApp } from './stub';
+import { MISSIONS, missionById } from '../src/content/missions';
+import type { Mission } from '../src/content/missions';
+import { TECH } from '../src/content/tech';
+import { connect } from '../src/core/graph';
+import { notice } from '../src/game/coach';
+import { Game } from '../src/game/game';
+import { Play } from '../src/game/play';
+import { isOpen } from '../src/game/progress';
+import { LIMITS } from '../src/persistence/schema';
+import { Store } from '../src/persistence/store';
+import { SOLUTIONS } from './solutions';
 
-/** Level 1 on its board, past the replay and the brief. */
-function board(): { s: FlowScene; store: ReturnType<typeof stubApp>['store'] } {
-  const { app, store } = stubApp();
-  const s = new FlowScene(app, nullView());
-  s.openLevel(0);
-  s.skipIntro();
-  s.closeBrief();
-  return { s, store };
+const mission = (id: string): Mission => { const m = missionById(id); if (!m) throw new Error(id); return m; };
+const fresh = (): Game => new Game(new Store(null, 't'));
+const finish = (p: Play): void => { while (p.running) p.advance(50); };
+
+/** Open a contract, lay down a reference floor and run the shift. */
+function win(game: Game, id: string, name: string): void {
+  const s = SOLUTIONS.find((k) => k.mission === id && k.name === name);
+  if (!s) throw new Error(name);
+  if (game.play?.mission?.id !== id) game.openContract(mission(id));
+  if (game.cover === 'incident') game.endIncident();
+  if (game.cover === 'brief') game.startBuilding();
+  game.setCover(null);
+  const p = game.play;
+  if (!p) throw new Error('no floor');
+  p.load({ ok: true, graph: s.build().g, id: 0 });
+  p.operate();
+  finish(p);
 }
 
-const at = (col: number, row: number): { x: number; y: number } => ({ x: slotX(col), y: slotZ(row) });
-const tap = (s: FlowScene, p: { x: number; y: number }): void => {
-  s.onInput({ t: 'POINTER_DOWN', ...p, right: false });
-  s.onInput({ t: 'POINTER_UP', ...p });
-};
-
-/** Place Send Email at (3,1) and wire Gmail into it. */
-function solve(s: FlowScene): void {
-  s.board.select('sendEmail');
-  tap(s, at(3, 1));
-  const gmail = s.run.nodes[0];
-  s.onInput({ t: 'POINTER_DOWN', ...at(gmail.col, gmail.row), right: false });
-  s.onInput({ t: 'POINTER_MOVE', ...at(3, 1), down: true });
-  s.onInput({ t: 'POINTER_UP', ...at(3, 1) });
-}
-
-function finish(s: FlowScene): void {
-  s.play();
-  for (let t = 0; t < 4000 && s.run.phase === 'run'; t++) s.update();
-}
-
-describe('the pause menu', () => {
-  it('freezes the game, ignores the board, and Esc resumes', () => {
-    const { s } = board();
-    solve(s);
-    s.play();
-    for (let t = 0; t < 20; t++) s.update();
-    s.onInput({ t: 'BACK' });
-    expect(s.paused).toBe(true);
-    const tick = s.run.tick;
-    for (let t = 0; t < 50; t++) s.update();
-    expect(s.run.tick).toBe(tick);
-    s.onInput({ t: 'POINTER_DOWN', ...at(3, 1), right: true });
-    expect(s.run.nodes.length).toBe(2);
-    s.onInput({ t: 'BACK' });
-    expect(s.paused).toBe(false);
-    s.update();
-    expect(s.run.tick).toBe(tick + 1);
+describe('from the first contract to the ending', () => {
+  it('opens contracts one by one and shows the ending once', () => {
+    const game = fresh();
+    const best = ['faster sender', 'check first', 'faster CRM', 'rules and review', 'keyword fast lane', 'retry engine', 'cut the wire, shield the door'];
+    MISSIONS.forEach((m, i) => {
+      expect(isOpen(game.data, m)).toBe(true);
+      const next = MISSIONS[i + 1];
+      if (next) expect(isOpen(game.data, next)).toBe(false);
+      win(game, m.id, best[i]);
+      expect(game.outcome?.run.report.medal, m.id).toBe('gold');
+      game.afterResults();
+      if (next) expect(game.play?.mission?.id).toBe(next.id);
+    });
+    expect(game.screen).toBe('ending');
+    const c = game.data.campaign;
+    expect(c.credits).toBe(MISSIONS.reduce((n, m) => n + m.reward + 150, 0));
+    expect(new Set(c.rewardIds).size).toBe(c.rewardIds.length);
+    win(game, 'gym-4', best[6]);
+    game.afterResults();
+    expect(game.screen).toBe('hub');
   });
-
-  it('Esc peels back one layer at a time: node menu, picked part, then pause', () => {
-    const { s } = board();
-    s.board.select('sendEmail');
-    s.onInput({ t: 'BACK' });
-    expect(s.run.selected).toBeNull();
-    expect(s.paused).toBe(false);
-    tap(s, at(0, 1));
-    expect(s.run.inspect).toBe(s.run.nodes[0].id);
-    s.onInput({ t: 'BACK' });
-    expect(s.run.inspect).toBeNull();
-    s.onInput({ t: 'BACK' });
-    expect(s.paused).toBe(true);
+  it('pays a contract and each medal exactly once', () => {
+    const game = fresh();
+    win(game, 'bakery-1', 'one sender');
+    expect(game.outcome?.gains.map((g) => g.credits)).toEqual([300, 50]);
+    win(game, 'bakery-1', 'one sender');
+    expect(game.outcome?.gains).toEqual([]);
+    win(game, 'bakery-1', 'faster sender');
+    expect([game.outcome?.record, game.outcome?.gains.map((g) => g.credits)]).toEqual([true, [100]]);
+    win(game, 'bakery-1', 'one sender');
+    expect([game.outcome?.record, game.data.campaign.completed['bakery-1'].best?.medal]).toEqual([false, 'gold']);
   });
-
-  it('restart clears the board and replays the request', () => {
-    const { s } = board();
-    solve(s);
-    s.pause();
-    s.restart();
-    expect(s.paused).toBe(false);
-    expect(s.run.phase).toBe('intro');
-    expect(s.run.wires.length).toBe(0);
+  it('keeps the floor after a failed shift and pays nothing', () => {
+    const game = fresh();
+    game.openContract(mission('bakery-1'));
+    game.endIncident();
+    game.startBuilding();
+    const p = game.play;
+    p?.place('email', 3, 3);
+    p?.operate();
+    if (p) finish(p);
+    expect([game.cover, game.outcome?.run.report.passed, game.data.campaign.credits]).toEqual(['results', false, 0]);
+    expect(p?.graph.machines).toHaveLength(2);
   });
-});
-
-describe('a node menu', () => {
-  it('opens on a click, cuts wires, and sends a part back to the tray', () => {
-    const { s } = board();
-    solve(s);
-    const send = s.run.nodes.find((n) => n.app === 'sendEmail');
-    if (!send) throw new Error('no Send Email');
-    tap(s, at(send.col, send.row));
-    expect(s.run.inspect).toBe(send.id);
-    s.board.disconnect(send.id);
-    expect(s.run.wires.length).toBe(0);
-    s.board.takeBack(send.id);
-    expect(s.run.nodes.some((n) => n.id === send.id)).toBe(false);
-    expect(s.run.stock.sendEmail).toBe(1);
-    expect(s.run.inspect).toBeNull();
+  it('replays with a new crowd off the record', () => {
+    const game = fresh();
+    win(game, 'bakery-1', 'one sender');
+    game.leaveFloor('hub');
+    game.openContract(mission('bakery-1'), true);
+    const p = game.play;
+    if (!p) throw new Error('no floor');
+    expect(p.seed).not.toBe(p.mission?.plan.seed);
+    p.operate();
+    finish(p);
+    expect([game.outcome?.replay, game.outcome?.gains]).toEqual([true, []]);
   });
-
-  it('a client app cannot be taken off the board', () => {
-    const { s } = board();
-    s.board.takeBack(s.run.nodes[0].id);
-    expect(s.run.nodes.length).toBe(1);
+  it('sells each upgrade once and never below zero', () => {
+    const game = fresh();
+    expect(game.purchase('tier3')).toBe('poor');
+    game.data.campaign.credits = 1000;
+    expect([game.purchase('tier3'), game.purchase('tier3'), game.purchase('casing-moss'), game.purchase('nope')]).toEqual(['ok', 'owned', 'poor', 'unknown']);
+    expect(game.data.campaign.credits).toBe(100);
+  });
+  it('can afford all technology with every contract finished in silver', () => {
+    expect(TECH.reduce((n, t) => n + t.price, 0)).toBeLessThanOrEqual(MISSIONS.reduce((n, m) => n + m.reward + 50, 0));
   });
 });
 
-describe('stars', () => {
-  it('a clean first run earns all three, and the best is saved', () => {
-    const { s, store } = board();
-    solve(s);
-    finish(s);
-    expect(s.run.result?.pass).toBe(true);
-    expect(starCount(s.stars)).toBe(3);
-    expect(store.data.stars['bakery-1']).toBe(3);
+describe('building and running', () => {
+  const at = (id: string): Play => new Play(mission(id), null, false);
+  it('keeps to the budget and says why not', () => {
+    const p = at('bakery-1');
+    const said: string[] = [];
+    p.listen = (e) => { if (e.k === 'say') said.push(e.text); };
+    expect([p.place('email', 1, 0), p.place('email', 2, 0), p.place('email', 3, 0)]).toEqual([true, true, false]);
+    expect(said).toEqual(['Not enough budget: 20 CR short.']);
+    p.undo();
+    expect(p.left).toBe(180);
   });
-
-  it('a failed run first costs the first-run star, never the saved best', () => {
-    const { s, store } = board();
-    store.award('bakery-1', 3);
-    finish(s);
-    expect(s.run.result?.pass).toBe(false);
-    s.stop();
-    solve(s);
-    finish(s);
-    expect(s.stars.map((x) => x.got)).toEqual([true, false, true]);
-    expect(store.data.stars['bakery-1']).toBe(3);
+  it('pauses for a safe edit, and asks before losing messages', () => {
+    const p = at('bakery-1');
+    p.place('email', 2, 1);
+    p.connect(1, 'out', 2);
+    p.operate();
+    for (let i = 0; i < 100; i++) p.advance(50);
+    expect(p.place('balance', 4, 3)).toBe(true);
+    expect([p.mode, p.paused]).toEqual(['operate', true]);
+    const { sim } = p;
+    if (!sim) throw new Error('no shift');
+    while (sim.s.machines[2].jobs.length === 0) { p.paused = false; p.advance(50); }
+    expect(p.remove({ kind: 'machine', id: 2 })).toBe(false);
+    expect([p.question?.yes, p.graph.machines.length]).toEqual(['Change and restart', 3]);
+    p.question?.act();
+    expect([p.graph.machines.length, p.sim?.s.now]).toEqual([2, 0]);
   });
-
-  it('a part that never handled a message costs the no-idle-parts star', () => {
-    const r = newRun(0);
-    const send = addNode(r, 'sendEmail', 2, 1, false);
-    addNode(r, 'alert', 4, 2, false);
-    connect(r, r.nodes[0].id, 'out', send.id);
-    r.phase = 'run';
-    resetTraffic(r, r.batch.length);
-    for (let t = 0; t < 8000 && !allResolved(r); t++) step(r);
-    const ok = r.outcomes.filter((o) => o.ok).length;
-    r.result = { pass: ok === r.outcomes.length, ok, total: r.outcomes.length };
-    expect(rate(r, 0).map((x) => x.got)).toEqual([true, true, false]);
+  it('follows one message on request, without touching the test result', () => {
+    const p = at('bakery-1');
+    p.probe('lead', 'gmail');
+    finish(p);
+    expect([p.last?.probe, p.focus, p.tested, p.last?.report.problems.length]).toEqual([true, 0, false, 1]);
   });
-});
-
-describe('the guide', () => {
-  it('walks the first request step by step, then goes quiet when tips are off', () => {
-    const { s } = board();
-    const say = (): string => coach(s.run, true)?.key.split(':')[1] ?? '';
-    expect(say()).toBe('pick');
-    expect(coach(s.run, true)?.point).toEqual({ t: 'tool', app: 'sendEmail' });
-    s.board.select('sendEmail');
-    expect(say()).toBe('place');
-    tap(s, at(3, 1));
-    expect(say()).toBe('wire');
-    solve(s);
-    expect(say()).toBe('go');
-    expect(coach(s.run, true)?.point).toEqual({ t: 'run' });
-    expect(coach(s.run, false)).toBeNull();
+  it('holds the incident on screen long enough to be read', () => {
+    const p = at('bakery-1');
+    let over = false;
+    p.listen = (e) => { if (e.k === 'finished') over = true; };
+    p.incident();
+    let ms = 0;
+    while (!over && ms < 60000) { p.advance(50); ms += 50; }
+    expect(ms).toBeGreaterThan(6000);
+    expect(ms).toBeLessThan(12000);
   });
-
-  it('always explains a failed run, naming the customer it failed', () => {
-    const { s } = board();
-    finish(s);
-    const line = coach(s.run, false);
-    expect(line?.mood).toBe('bad');
-    expect(line?.text).toContain(s.run.outcomes[0].msg.name);
+  it('shows an incident of 5 to 20 seconds on every contract', () => {
+    for (const m of MISSIONS) {
+      const p = new Play(m, null, false);
+      p.incident();
+      let ms = 0;
+      while (p.mode === 'incident' && ms < 60000) { p.advance(50); ms += 50; }
+      expect(ms, m.id).toBeLessThan(20000);
+    }
+  });
+  it('opens tier III only once it is bought', () => {
+    expect([at('bakery-1').maxTier('email'), new Play(mission('bakery-1'), null, true).maxTier('email'), at('bakery-1').maxTier('check')]).toEqual([2, 3, 1]);
   });
 });
 
-describe('keys', () => {
-  it('Space skips the replay, starts building, then runs the workflow', () => {
-    const { app } = stubApp();
-    const s = new FlowScene(app, nullView());
-    s.openLevel(0);
-    s.onInput({ t: 'ACTION' });
-    expect(s.run.phase).toBe('brief');
-    expect(s.introBad).toBe(s.run.batch.length);
-    s.onInput({ t: 'ACTION' });
-    expect(s.run.phase).toBe('build');
-    solve(s);
-    s.onInput({ t: 'ACTION' });
-    expect(s.run.phase).toBe('run');
+describe('Patch', () => {
+  it('walks through the first contract step by step, then keeps quiet', () => {
+    const p = new Play(mission('bakery-1'), null, false);
+    const id = (): string | undefined => notice(p, true)?.id;
+    expect(id()).toBe('l-pick');
+    p.tool = { kind: 'place', type: 'email' };
+    expect(id()).toBe('l-place');
+    p.tool = null;
+    p.place('email', 2, 1);
+    expect(id()).toBe('l-wire');
+    p.connect(1, 'out', 2);
+    expect(id()).toBe('l-test');
+    p.test();
+    finish(p);
+    expect(id()).toBe('l-open');
+  });
+  it('names the first cause after a failed test, not the answer', () => {
+    const p = new Play(mission('bakery-2'), null, false);
+    p.place('email', 2, 1);
+    p.load(connect(p.graph, 1, 'out', 2));
+    p.test();
+    finish(p);
+    expect(notice(p, true)?.text).toMatch(/never|not/);
+  });
+});
+
+describe('sandbox', () => {
+  it('has every machine, no budget, and runs the traffic it is given', () => {
+    const game = fresh();
+    const w = game.newWorkspace('  Mess  ');
+    if (!w) throw new Error('no workspace');
+    expect(w.name).toBe('Mess');
+    game.openWorkspace(w);
+    const p = game.play;
+    if (!p) throw new Error('no floor');
+    expect([p.left, p.tools.length]).toEqual([Infinity, 17]);
+    w.traffic.minutes = 1;
+    w.traffic.events.outage = true;
+    p.operate();
+    expect(p.sim?.sc.events.some((e) => e.kind === 'outage')).toBe(true);
+    finish(p);
+    expect([game.cover, game.data.campaign.credits]).toEqual(['results', 0]);
+  });
+  it('stops at its limits instead of losing work', () => {
+    const game = fresh();
+    for (let i = 0; i < LIMITS.workspaces; i++) expect(game.newWorkspace('')).not.toBeNull();
+    expect(game.newWorkspace('one too many')).toBeNull();
+    expect(new Set(game.data.sandboxWorkspaces.map((w) => w.id)).size).toBe(LIMITS.workspaces);
   });
 });

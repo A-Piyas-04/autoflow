@@ -6,6 +6,11 @@ export class Rng {
     this.s = seed >>> 0;
   }
 
+  /** The whole generator state: store it to resume the same sequence later. */
+  get state(): number {
+    return this.s;
+  }
+
   /** [0, 1) */
   next(): number {
     this.s = (this.s + 0x6d2b79f5) >>> 0;

@@ -1,202 +1,297 @@
-import { Group, Vector3 } from 'three';
-import { P, setColourBlind } from './art/palette';
-import { Audio } from './core/audio';
-import { attachInput } from './core/input';
-import { Loop } from './core/loop';
-import type { SceneCtx } from './core/scene';
-import { Store, browserStorage } from './core/storage';
-import { FlowScene } from './scenes/flow/scene';
-import { FlowView3D } from './three/flowview';
-import { MODEL_URL, loadModels } from './three/models';
-import { HomeView3D } from './three/homeview';
-import { Overlay } from './three/overlay';
-import { FLOW_SHOT, HOME_SHOT } from './three/shots';
-import { Stage } from './three/stage';
-import { FlowHud, applyCssPalette } from './ui/flowhud';
-import type { Shell } from './ui/pause';
-import type { SettingsPort } from './ui/settings';
+import './ui/base.css';
+import './ui/play.css';
+import './ui/screens.css';
+import { Cues } from './audio/cues';
+import { Mixer } from './audio/mixer';
+import { Room, Score } from './audio/score';
+import { applyCssPalette, setColourBlind } from './art/palette';
+import { MISSIONS } from './content/missions';
+import { machineOf } from './core/graph';
+import { Game } from './game/game';
+import type { PlayEvent } from './game/play';
+import { isDone } from './game/progress';
+import { Store, browserStorage } from './persistence/store';
+import { FloorView } from './render/floor';
+import { Stage } from './render/stage';
+import { photograph } from './render/thumbs';
+import { WorkshopView } from './render/workshop';
+import { App } from './ui/app';
+import { FloorInput } from './ui/floorInput';
 
-function must<T>(v: T | null | undefined, what: string): T {
-  if (v === null || v === undefined) throw new Error('AUTOFLOW: missing ' + what);
-  return v;
-}
+const MAX_FRAME = 100;
+const UI_EVERY = 125;
+const CHECKPOINT_EVERY = 12000;
 
-const canvas = must(document.querySelector<HTMLCanvasElement>('#game'), 'canvas');
-const uiHost = must(document.querySelector<HTMLElement>('#ui'), 'ui host');
-const propsCanvas = must(document.querySelector<HTMLCanvasElement>('#props'), 'props canvas');
-
-const store = new Store(browserStorage());
-const audio = new Audio(0.35);
-audio.muted = !store.data.options.sound;
-audio.mix(store.data.options);
-setColourBlind(store.data.options.cbPalette);
-applyCssPalette();
-const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-function fatal(text: string, err: unknown): never {
-  document.querySelector('#boot')?.remove();
-  uiHost.innerHTML = `<div class="fatal">${text}</div>`;
-  throw err;
-}
-
-let stage: Stage;
-try {
-  stage = new Stage(canvas);
-} catch (err) {
-  fatal('This browser could not open a 3D canvas. Turning on hardware acceleration usually fixes it.', err);
-}
-
-try {
-  const res = await fetch(MODEL_URL);
-  if (!res.ok) throw new Error(`${MODEL_URL}: HTTP ${res.status}`);
-  await loadModels(await res.arrayBuffer());
-} catch (err) {
-  fatal('AUTOFLOW could not load its models. Reload the page to try again.', err);
-}
-
-/** The props layer is a nicety: without a second 3D canvas the HUD still works, just flat. */
-let overlay: Overlay | null = null;
-try {
-  overlay = new Overlay(propsCanvas);
-} catch {
-  propsCanvas.remove();
-}
-
-const app: SceneCtx = {
-  audio,
-  store,
-  save: store.data,
-  reducedMotion: () => store.data.options.reducedMotion || motionQuery.matches,
+const must = <T extends Element>(sel: string, kind: new () => T): T => {
+  const el = document.querySelector(sel);
+  if (!(el instanceof kind)) throw new Error(`index.html has no ${sel}`);
+  return el;
 };
 
-const view = new FlowView3D();
-const home = new HomeView3D();
-const scene = new FlowScene(app, view, home);
-const anchor = new Vector3();
-const settings: SettingsPort = {
-  options: store.data.options,
-  toggle(id) {
-    const o = store.data.options;
-    o[id] = !o[id];
-    if (id === 'sound') audio.muted = !o.sound;
-    store.flush();
-    audio.play('click');
-    // A palette swap re-colours every material; a reload is the honest way to do it.
-    if (id === 'cbPalette') window.location.reload();
-  },
-  set(id, value, commit) {
-    store.data.options[id] = value;
-    audio.mix(store.data.options);
-    if (!commit) return;
-    store.flush();
-    audio.play(id === 'ambience' ? 'seat' : 'ting');
-  },
-};
-/** Quit saves and stops everything; the browser decides whether the tab may close. */
-const shell: Shell = {
-  quit() {
-    store.flush();
-    audio.hum(false);
-    loop.stop();
-    window.close();
-  },
-  wake() {
-    loop.resumeNow(performance.now());
-  },
-};
-const hud = new FlowHud(uiHost, scene, settings, (x, y, z) => stage.project(anchor.set(x, y, z), { x: 0, y: 0 }), shell);
+/** Puts the pieces together and drives them, one animation frame at a time. */
+class Main {
+  private readonly game = new Game(new Store(browserStorage(), `${Date.now().toString(36)}-${performance.now().toString(36)}`));
+  private readonly stage: Stage;
+  private readonly floor: FloorView;
+  private readonly room = new WorkshopView();
+  private readonly input: FloorInput;
+  private readonly app: App;
+  private readonly mixer = new Mixer();
+  private readonly cues = new Cues(this.mixer);
+  private readonly score = new Score(this.mixer);
+  private readonly hum = new Room(this.mixer);
+  private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private last = 0;
+  private uiAt = 0;
+  private savedAt = 0;
+  private frames = 0;
+  private fpsAt = 0;
+  private shown: unknown = null;
+  private look = '';
+  private lost = false;
 
-function layout(): void {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  stage.resize(window.innerWidth, window.innerHeight, dpr);
-  overlay?.resize(window.innerWidth, window.innerHeight, dpr);
-}
-
-/** The machine room and the board share the stage; only one is shown, each with its own shot. */
-let front: boolean | null = null;
-function frameMode(): void {
-  const f = scene.inFront();
-  audio.hum(f);
-  if (f === front) return;
-  front = f;
-  home.group.visible = f;
-  view.group.visible = !f;
-  stage.setShot(f ? HOME_SHOT : FLOW_SHOT);
-}
-
-const loop = new Loop(() => scene, (_alpha, _countIn, fps) => {
-  const now = performance.now();
-  const reduced = app.reducedMotion();
-  frameMode();
-  hud.update(now, reduced);
-  stage.quality(fps);
-  stage.render();
-  overlay?.render(hud.props(), now / 1000, reduced);
-});
-
-const pick = new Vector3();
-attachInput(canvas, (cx, cy) => {
-  const hit = stage.groundPoint(cx, cy, scene.pickY, pick);
-  return hit ? { x: hit.x, y: hit.z } : { x: 9999, y: 9999 };
-}, (i) => scene.onInput(i), () => audio.unlock());
-
-/** A 32x32 neon node icon, generated at runtime. No .ico file. */
-function favicon(): void {
-  const c = document.createElement('canvas');
-  c.width = 32;
-  c.height = 32;
-  const g = c.getContext('2d');
-  if (!g) return;
-  g.fillStyle = P.bg;
-  g.fillRect(0, 0, 32, 32);
-  g.fillStyle = P.cyan;
-  g.fillRect(3, 11, 9, 10);
-  g.fillRect(20, 11, 9, 10);
-  g.fillRect(12, 15, 8, 2);
-  const link = document.createElement('link');
-  link.rel = 'icon';
-  link.href = c.toDataURL('image/png');
-  document.head.appendChild(link);
-}
-
-window.addEventListener('resize', layout);
-// Buttons in the DOM count as the first gesture too, so the title screen can be heard.
-window.addEventListener('pointerdown', () => audio.unlock());
-window.addEventListener('keydown', () => audio.unlock());
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    // Leaving the tab mid-request pauses the game, as a console would.
-    scene.pause();
-    loop.stop();
-    store.flush();
-  } else {
-    loop.resumeNow(performance.now());
+  constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
+    this.applyColours();
+    this.stage = new Stage(canvas);
+    this.floor = new FloorView(this.game.casing);
+    this.input = new FloorInput(canvas, this.stage, this.floor, () => (this.game.screen === 'play' && !this.game.cover ? this.game.play : null));
+    this.app = new App(this.game, this.input, this.stage, ui);
+    this.app.onCue = (c) => this.cues.play(c);
+    this.app.onSettings = () => this.settings();
+    this.game.onPlay = (e) => this.hear(e);
+    this.game.onSay = (text, tone) => this.app.say(text, tone);
+    this.game.onScreen = () => this.arrive();
+    this.game.store.onStatus = () => this.app.refresh();
+    this.settings();
+    this.windowEvents(canvas);
+    this.arrive();
+    this.welcome();
   }
-});
 
-/**
- * While the loading screen is still up, draw the board and one of each HUD prop once, off
- * screen, so their shaders compile now and the first request opens without a stall.
- */
-function warm(): void {
-  home.group.visible = false;
-  view.sync(scene.run, 0, true);
-  stage.setShot(FLOW_SHOT);
-  stage.render();
-  const off = { x: -900, y: -900, size: 64 };
-  overlay?.render([
-    { kind: 'node', key: 'warm:node', app: 'sendEmail', hot: false, on: false, dim: false, ...off },
-    { kind: 'guide', key: 'warm:guide', mood: 'talk', talking: false, ...off },
-    { kind: 'star', key: 'warm:star', lit: true, age: 20, ...off },
-  ], 0, true);
-  overlay?.render([], 0, true);
-  home.group.visible = true;
+  /** For browser tests on the dev server. Not in the production build. */
+  get debug(): { game: Game; stage: Stage; app: App } { return { game: this.game, stage: this.stage, app: this.app }; }
+
+  get reduced(): boolean {
+    const { motion } = this.game.data.settings;
+    return motion === 'reduced' || (motion === 'system' && this.still.matches);
+  }
+
+  // ---- settings -------------------------------------------------------------------------
+
+  private applyColours(): void {
+    setColourBlind(this.game.data.settings.colourBlind);
+    applyCssPalette();
+  }
+
+  private settings(): void {
+    const s = this.game.data.settings;
+    this.mixer.set(s);
+    document.documentElement.dataset.motion = this.reduced ? 'reduced' : 'full';
+    const look = [s.casing, s.colourBlind, s.quality, s.light].join('|');
+    if (look === this.look) return;
+    this.look = look;
+    this.applyColours();
+    this.stage.light(s.light === 'light-dusk');
+    this.stage.setQuality(s.quality);
+    this.app.thumbs = photograph(this.stage.renderer, this.game.casing);
+    this.dress();
+    this.shown = null;
+  }
+
+  private dress(): void {
+    this.room.dress(MISSIONS.filter((m) => isDone(this.game.data, m.id)).map((m) => m.id), this.game.casing);
+  }
+
+  // ---- what happened -----------------------------------------------------------------------
+
+  private arrive(): void {
+    if (this.game.screen !== 'play') this.dress();
+    this.app.arrive();
+    this.scene();
+    const { cover, outcome } = this.game;
+    if (cover === 'results' && outcome) {
+      this.app.toasts.clear();
+      const { passed, medal } = outcome.run.report;
+      this.cues.play(passed ? 'victory' : 'short');
+      if (medal === 'gold') this.cues.play('medal');
+      this.app.announce(passed ? `Shift passed${medal ? `, ${medal} medal` : ''}` : 'Shift not passed');
+    }
+  }
+
+  private hear(e: PlayEvent): void {
+    const p = this.game.play;
+    if (e.k === 'sim') {
+      this.floor.react(e.e);
+      this.cues.react(e.e, (id) => (p ? machineOf(p.graph, id)?.type ?? null : null));
+      if (e.e.k === 'service') {
+        this.app.announce(e.e.on ? e.e.label : `${e.e.label}: over`);
+      }
+      return;
+    }
+    if (e.k === 'cue') this.cues.play(e.name);
+    if (e.k === 'finished') this.finished(e.run.mode, e.run.probe);
+    this.app.refresh();
+  }
+
+  private finished(mode: string, probe: boolean): void {
+    const r = this.game.play?.last?.report;
+    if (!r || mode !== 'test') return;
+    if (probe) {
+      this.app.showRail('trace');
+      return;
+    }
+    const good = r.problems.length === 0 && r.drained;
+    this.cues.play(good ? 'coin' : 'short');
+    this.app.say(good ? `All ${r.handled.of} test customers handled.` : `${r.handled.ok} of ${r.handled.of} test customers handled. Operations shows why.`, good ? 'good' : 'bad');
+    if (!good && window.innerWidth >= 900) this.app.showRail('ops');
+  }
+
+  /** What the save system did while loading, if the player should know. */
+  private welcome(): void {
+    const { origin, problem, status } = this.game.store;
+    const say = (t: string, tone: 'info' | 'bad' | 'good'): void => this.app.say(t, tone);
+    if (origin === 'migrated') say('Your progress from the first AUTOFLOW came along. A copy of the old save is kept.', 'good');
+    else if (origin === 'recovered') say('The newest save was damaged, so the one before it was loaded.', 'bad');
+    else if (origin === 'lost') say(`The save could not be read (${problem}). It is kept aside, and a new game was started.`, 'bad');
+    else if (status === 'blocked') say('This browser does not store the game. Export a backup before you close the tab.', 'bad');
+  }
+
+  // ---- window -----------------------------------------------------------------------------------
+
+  private windowEvents(canvas: HTMLCanvasElement): void {
+    const size = (): void => {
+      this.stage.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+      this.stage.setFree(this.app.free());
+    };
+    window.addEventListener('resize', size);
+    size();
+    for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, () => this.unlock(), { capture: true });
+    document.addEventListener('visibilitychange', () => {
+      this.mixer.hide(document.hidden);
+      if (!document.hidden) return;
+      const p = this.game.play;
+      if (p?.mode === 'operate' && p.running && !p.paused) p.togglePause();
+      this.game.saveNow();
+    });
+    window.addEventListener('pagehide', () => this.game.saveNow());
+    window.addEventListener('storage', () => this.game.store.noticeExternalWrite());
+    this.still.addEventListener('change', () => this.settings());
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+      const p = this.game.play;
+      if (p?.running && !p.paused) p.togglePause();
+      this.game.saveNow();
+      this.app.say('The graphics card let go of the picture. Your floor is saved, and the picture returns by itself.', 'bad');
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.lost = false;
+      this.stage.reflections();
+      this.look = '';
+      this.settings();
+    });
+  }
+
+  private unlock(): void {
+    this.mixer.unlock();
+    this.hum.start();
+  }
+
+  // ---- frames ------------------------------------------------------------------------------------
+
+  /** Puts the right diorama on the stage: the workshop, or the open floor. */
+  private scene(): void {
+    const p = this.game.screen === 'play' ? this.game.play : null;
+    const want = p ?? this.room;
+    if (this.shown === want) return;
+    this.shown = want;
+    this.stage.setFree(this.app.free());
+    if (p) {
+      this.floor.attach(p, this.game.casing);
+      this.stage.show(this.floor.group, this.floor.extent);
+      if (this.game.camera) this.stage.setView(this.game.camera);
+    } else this.stage.show(this.room.group, this.room.extent);
+  }
+
+  private mood(): void {
+    const p = this.game.screen === 'play' ? this.game.play : null;
+    const waiting = p?.sim?.queued() ?? 0;
+    this.score.want(!p?.running ? 'calm' : waiting > 14 ? 'strain' : 'work');
+    this.score.pump();
+  }
+
+  frame(now: number): void {
+    const dt = Math.min(MAX_FRAME, Math.max(0, now - this.last));
+    this.last = now;
+    this.game.now = now;
+    const p = this.game.screen === 'play' ? this.game.play : null;
+    const alpha = p ? p.advance(this.app.modals.open ? 0 : dt) : 0;
+    this.scene();
+    if (this.game.play && p === this.game.play) this.drawFloor(alpha, dt);
+    else this.room.sync(dt, this.reduced, this.game.screen === 'title' || this.game.screen === 'ending');
+    this.stage.update(dt, this.reduced);
+    if (!this.lost) this.stage.render();
+    this.slowWork(now);
+  }
+
+  private drawFloor(alpha: number, dt: number): void {
+    const p = this.game.play;
+    if (!p) return;
+    this.floor.sync(p, alpha, this.input.hand, dt, this.reduced);
+    this.stage.setExtent(this.floor.extent);
+    this.app.labels.sync(this.game.cover === 'brief' || this.game.cover === 'results' ? null : p, this.stage, this.input.hand.machine, this.game.data.settings.labels === 'always');
+    this.stage.canvas.style.cursor = this.input.cursor;
+  }
+
+  /** Things that do not need sixty updates a second. */
+  private slowWork(now: number): void {
+    this.mood();
+    this.game.store.pump(now);
+    this.app.toasts.tick(now);
+    this.frames++;
+    if (now - this.fpsAt >= 1000) {
+      this.stage.adapt((this.frames * 1000) / (now - this.fpsAt));
+      this.frames = 0;
+      this.fpsAt = now;
+    }
+    if (now - this.uiAt < UI_EVERY) return;
+    this.uiAt = now;
+    this.app.refresh();
+    this.stage.setFree(this.app.free());
+    const p = this.game.play;
+    if (p) this.game.camera = this.stage.view;
+    if (p?.mode === 'operate' && p.running && !p.paused && now - this.savedAt > CHECKPOINT_EVERY) {
+      this.savedAt = now;
+      this.game.store.flush(now);
+    }
+  }
 }
 
-stage.setView(new Group().add(home.group, view.group));
-layout();
-favicon();
-warm();
-document.querySelector('#boot')?.remove();
-scene.enter();
-loop.start(performance.now());
+/** Without WebGL there is no game, but there is still an explanation and a way to try again. */
+function fatal(err: unknown): void {
+  const boot = must('#boot', HTMLElement);
+  boot.classList.add('failed');
+  const note = boot.querySelector('span');
+  if (note) note.textContent = 'AUTOFLOW needs WebGL 2 to draw the workshop, and this browser did not provide it. Turning on hardware acceleration usually helps. Your saved game is untouched.';
+  const retry = boot.querySelector('button');
+  retry?.addEventListener('click', () => window.location.reload());
+  console.error(err);
+}
+
+function begin(): void {
+  try {
+    const main = new Main(must('#game', HTMLCanvasElement), must('#ui', HTMLElement));
+    if (import.meta.env.DEV) Object.assign(window, { autoflow: main.debug });
+    const loop = (now: number): void => {
+      window.requestAnimationFrame(loop);
+      main.frame(now);
+    };
+    window.requestAnimationFrame((now) => {
+      loop(now);
+      document.querySelector('#boot')?.remove();
+    });
+  } catch (err) {
+    fatal(err);
+  }
+}
+begin();

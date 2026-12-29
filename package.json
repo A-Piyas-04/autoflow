@@ -1,8 +1,8 @@
 {
   "name": "autoflow",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "AUTOFLOW - an endless arcade game about wiring up automations.",
+  "description": "AUTOFLOW 2.0 - build, test and run the message automations of small businesses, in the browser.",
   "type": "module",
   "scripts": {
     "dev": "vite",

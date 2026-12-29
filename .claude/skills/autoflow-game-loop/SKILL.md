@@ -1,45 +1,29 @@
 ---
 name: autoflow-game-loop
-description: Implement or change AUTOFLOW's fixed-tick game loop, scene switching, input intents or frame timing. Use when touching src/core/ or when movement, tick rate, interpolation or pause/resume behaviour is involved.
+description: Implement or change AUTOFLOW's simulation, fixed-tick loop, play session, frame timing or input. Use when touching src/core/, src/game/play.ts or src/main.ts, or when tick rate, interpolation, speed or pause behaviour is involved.
 ---
-# AUTOFLOW game loop
+# AUTOFLOW loop and simulation
 
-## Shape
-- requestAnimationFrame drives `frame(now)`.
-- Accumulator: `acc += clamp(now - last, 0, 100)`. While `acc >= tickMs`, run
-  `update(state)` and `acc -= tickMs`. Then `render(ctx, state, acc / tickMs)`.
-- `tickMs` is owned by the scene (50 ms in the flow). Changing it must not drop or double a
-  tick: carry the remaining accumulator across unchanged.
-- Max 5 catch-up ticks per frame, then discard the remainder.
+`main.ts` runs one `requestAnimationFrame` loop: `play.advance(dt)` → view `sync(alpha)` →
+render → slow work (interface at 8 Hz, autosave, music, resolution scaling).
 
 ## Rules
-- `update` is pure with respect to the canvas: no ctx, no DOM, no Date.now(), no
-  Math.random() (use `rng.ts`).
-- `render(alpha)` reads state and the interpolation alpha and mutates only the view's
-  Three objects. The simulation never imports `three` and never touches the DOM.
-- Player input applies immediately to state, outside the tick.
-- Scenes implement `{ tickMs, pickY, enter(), exit(), update(), render(alpha), onInput(intent) }`.
-  The DOM heads-up display (`ui/flowhud.ts`) reads the scene's `run` and calls its action
-  methods (`play`, `stop`, `openLevel`...); the scene never touches the DOM.
-- Pointer intents carry **world coordinates** on the scene's `pickY` plane, not pixels;
-  `main.ts` raycasts before the intent is emitted.
-- Input handlers translate raw events into named intents (`POINTER_*`, `REMOVE`,
-  `SELECT_TRAY`, `ACTION`, `RESTART`, `BACK`, `PAUSE`, `MUTE`). Scenes never read raw events.
-  Space is `ACTION` (run or stop, continue a card), Enter is `RESTART` (continue), Esc is
-  `BACK`, P is `PAUSE`.
-- The flow scene splits input three ways: `board.ts` takes pointer, remove and tray
-  intents while building or running; `keys.ts` maps every other intent to an action by
-  phase. A press and release on one node with no wire drawn is a click: it opens that
-  node's menu (`run.inspect`).
-- **Pause** is `scene.paused`: `update()` returns at once, and `onInput` drops everything
-  but `BACK`, `PAUSE` and `MUTE`. `BACK` steps back one layer at a time: node menu, then
-  held part, then pause; on a paused game it resumes. Opening a level, the map or the
-  title unpauses.
-- On `visibilitychange` to hidden: stop ticking, zero the accumulator, and pause the
-  scene, so the player returns to the pause menu, not to a run that went on without them.
+- `Sim.step()` is 50 ms of simulated time and the only thing that changes `SimState`.
+  Speed changes how many steps a frame takes, never the size of a step.
+- `SimState` is plain JSON with its generator state inside. New fields need a decoder in
+  `persistence/schema.ts`, or saved shifts will be refused.
+- Order inside a step matters: arrivals, landings, work, exits. A packet on a wire has a
+  reserved place in the next line, so lines never overflow.
+- The simulation reports through `sim.events`; view, sound and interface react. It never
+  reads anything back from them.
+- Ground truth (`Msg.intent`) is for the grader and the Review Desk only. Machines work from
+  text, sender and label.
+- Every way a message can end needs a reason in the trace and a cause in `core/judge.ts`.
 
-## Checklist
-- [ ] Backgrounding the tab for a minute does not fast-forward the simulation.
-- [ ] Motion is smooth at every wave's tick rate.
-- [ ] No setTimeout or setInterval anywhere in gameplay code.
-- [ ] Paused: the run, the result count-up and the stars all hold still; Esc resumes.
+## Player edits during a shift
+All edits go through `Play.apply`. A harmless edit pauses the shift and applies at once. One
+that would remove something with messages in it asks first, then restarts the shift.
+
+## After changing numbers
+Run `npx vite-node tests/tune.ts`, then `npm test`: every contract needs two passing designs,
+a reachable gold, and its naive builds must still fail. Raise the contract's `rev`.

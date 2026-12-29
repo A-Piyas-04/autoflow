@@ -1,0 +1,27 @@
+# Seven redesigned mission specifications
+
+All budgets, timings, quantities and thresholds below are provisional tuning data. Validate feasibility with actual machine catalogue and at least two meaningful strategies where possible; tutorial 1 may be deliberately simple. Use finite seeded waves; test batches fast, scored runs ~30–90 simulated seconds initially, adjustable speed. Explicit required effects per message and visible deadlines; no hidden solution.
+
+## 1. Nobody answers the mail — Bakery rescue
+Teach place, wire, run. Fixed Gmail source, dispatcher unlocked; 6 valid inquiries, then small surge. Budget 250 CR, reward 300. All receive exactly one welcome. Show visible customer backlog clearing and owner response. No forced failure. Optional second dispatcher improves speed on burst but costs more. Tutorial contextual, skippable. No unrelated spam rule yet.
+
+## 2. Leads hiding in WhatsApp — Recover contact information
+7 initial leads (4 known/typed emails, 3 missing), later correlated follow-up messages for two missing leads. Unlock extractor, conditional, auto-reply and simple conversation memory where required. Budget 420. Known addresses welcome once; missing receive exactly one same-channel request; welcome only when valid address arrives. One customer never replies and is correctly unresolved by business rule, not counted as delivery failure. Demonstrate validation and correlation. Alternative rule-based extraction + routing or combined safe validation module if offered. No component locked behind failure.
+
+## 3. The Morning Rush — Multi-channel construction/operation
+Three fixed sources: Gmail, WhatsApp, Telegram, all with actionable messages. Budget 600 CR baseline; reward 900. Valid leads receive welcome and CRM entry once; missing address handled per brief (ask if auto-reply available). Demand wave examples 12,20,30,60,55,25/min with explicitly scheduled durations; use short waves but sufficient volume to expose bottleneck. Shared extractor/conditional path vs separate channel paths or parallel action machines. Introduce buffer and load balancer; show queue and measured capacity. Ensure budget can afford at least two viable strategies; adjust costs/peak if necessary. Drain and meet declared deadline. Primary vertical slice; can enable classifier in optional advanced variant to demonstrate 30/min bottleneck without requiring it for original educational objective.
+
+## 4. The spam flood — Gym investigation
+Existing bad workflow sends welcome and CRM to everyone. 5 legitimate leads and 4 spam baseline, additional seeded spam burst including ambiguous wording. Unlock keyword filter, blacklist, classifier and review. Budget 650 incremental. No spam side effects; every eligible lead welcome+CRM once. Alternatives cheap layered rules for recognizable patterns plus review, or classifier with uncertainty handling; ensure fixtures distinguish methods without arbitrary failure. Show trace and classification explanation. Gym-specific messages.
+
+## 5. Complaints into the void — Priority service
+Gmail, WhatsApp and Telegram each have actionable positive fixture. Mix 3 leads with email, 2 without, 3 support, 2 spam initially. Existing AI/rules route; unlock Alert Team and priority router. Budget 850. Support exactly once team alert within visible target (e.g. 10 simulated seconds); legitimate leads processed per brief; no spam effects. Surge support and leads compete for processing. Separate queues or priority shared infrastructure with aging. Show latency by class, not just global average.
+
+## 6. Silence loses leads — Resilient communication
+Full customer support workflow with correlated auto-reply and later address messages; 4 leads with address, 3 without, 2 support, 1 spam baseline. Add announced short email service outage or rate limit; unlock retry engine and memory. Budget 1000. No lost valid messages; retry transient errors, avoid repeated customer notices, queue drain after recovery. Alternatives buffer+rate-limited release or retry with parallel dispatch and dedup. Explain retry versus permanent invalid input. Include Web Form source in expansion wave with actionable message to exercise existing unused trigger.
+
+## 7. The double welcome — Final incident
+Prebuilt system has stray fanout wire plus repeated webhook IDs and transient failed delivery. Budget 500 incremental repair allowance; fixed baseline equipment not charged again. Unlock duplicate shield, expose trace tools. Identify duplicate path through trace, remove or redesign fanout, dedup at appropriate scope, retry failed delivery safely. Exactly one welcome/CRM record for each eligible root, no lost valid event, no duplicate alerts. Negative fixtures include same event delivered twice and two distinct events from same contact (do not over-deduplicate). Alternatives topology correction plus source dedup or per-action idempotency architecture. End with agency recap, client thanks, stats and Sandbox invitation.
+
+## Content contract
+Mission data includes id/revision, client, type, brief, objectives, available tools, fixed/prebuilt graph, budget, reward, seeds, traffic schedule, event schedule, expected effect rules, thresholds, hints and unlocks. Keep message fixtures separate by client; validate references at build time. Add test that each required source appears in actionable events (legacy L3 Telegram and L5 WhatsApp gaps). No cake inquiries in gym. Preserve original level IDs via migration mapping, not necessarily original order of tool introductions.

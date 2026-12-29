@@ -1,4 +1,4 @@
-"""Builds the AUTOFLOW hologram icons and exports public/models/autoflow.glb.
+"""Builds the AUTOFLOW hologram icons and exports blender/autoflow.glb.
 
     blender --background --factory-startup --python blender/build_assets.py [-- preview.png]
 
@@ -185,7 +185,7 @@ def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     if argv:
         preview(roots, argv[0])
-    out = os.path.join(ROOT, 'public', 'models', 'autoflow.glb')
+    out = os.path.join(ROOT, 'blender', 'autoflow.glb')
     os.makedirs(os.path.dirname(out), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_yup=True,
                               export_texcoords=False, export_cameras=False, export_lights=False,
