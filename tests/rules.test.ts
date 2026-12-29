@@ -32,8 +32,9 @@ describe('house rules', () => {
     expect(hits(code, /setInterval/)).toEqual([]);
     expect(hits(inside('core', 'content', 'game', 'render'), /setTimeout/)).toEqual([]);
   });
-  it('talks to no server', () => {
-    expect(hits(code, /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|https?:\/\/(?!www\.w3\.org)/)).toEqual([]);
+  it('talks to no server: only the narrator loads files, and only the ones shipped with the game', () => {
+    expect(hits(code, /XMLHttpRequest|WebSocket|sendBeacon|https?:\/\/(?!www\.w3\.org)/)).toEqual([]);
+    expect(hits(code, /\bfetch\(/)).toEqual(['src/audio/narrator.ts']);
   });
   it('needs nothing but three at runtime', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));

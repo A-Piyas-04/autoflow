@@ -22,9 +22,9 @@ type Page = (sh: Shell, redraw: () => void) => Node[];
 
 const audio: Page = (sh, redraw) => {
   const s = sh.game.data.settings;
-  const vol = (label: string, key: 'master' | 'music' | 'sfx' | 'ambience'): HTMLElement =>
+  const vol = (label: string, key: 'master' | 'voice' | 'music' | 'sfx' | 'ambience'): HTMLElement =>
     slider({ label, k: 'v-' + key, min: 0, max: 1, step: 0.05, value: s[key], show: pc, live: true, off: s.mute, set: (v) => { s[key] = v; sh.applySettings(); } });
-  return [toggle({ label: 'Sound', k: 'mute', on: !s.mute, set: (on) => { s.mute = !on; sh.applySettings(); redraw(); } }), vol('Everything', 'master'), vol('Music', 'music'), vol('Buttons and alerts', 'sfx'), vol('Machines', 'ambience'),
+  return [toggle({ label: 'Sound', k: 'mute', on: !s.mute, set: (on) => { s.mute = !on; sh.applySettings(); redraw(); } }), vol('Everything', 'master'), vol('Narrator', 'voice'), vol('Music', 'music'), vol('Buttons and alerts', 'sfx'), vol('Machines', 'ambience'),
     toggle({ label: 'Quiet mode', k: 'quiet', on: s.quiet, set: (on) => { s.quiet = on; sh.applySettings(); }, help: 'Softer and more even.' })];
 };
 

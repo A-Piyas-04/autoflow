@@ -18,7 +18,9 @@ Skills live in `.claude/skills/`: `autoflow-game-loop`, `autoflow-art-tokens`,
 ## Hard constraints
 - **One runtime dependency: `three`.** No framework, state library, physics or tweening
   library. Dev deps are `typescript`, `vite`, `vitest`, `@types/node`, `@types/three`.
-- **No asset files.** Models come from `render/shape.ts`, sound is synthesised, icons are
+- **No asset files, except the narrator.** Its lines are in `content/narration.json`, its
+  recordings in `audio/voice/`, made by `scripts/voice.py`. A changed line needs a new
+  recording. Models come from `render/shape.ts`, sound is synthesised, icons are
   paths in `ui/icons.ts`. `blender/` belongs to the first game and is unused.
 - **No server.** No backend, account, telemetry or network request. Progress lives in
   `localStorage` and in backup files.

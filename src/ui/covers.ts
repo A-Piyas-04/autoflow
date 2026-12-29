@@ -47,7 +47,7 @@ export class Covers extends Part {
       box.classList.toggle('bad', !!t && t.wrong > 0);
     });
     return h('div', { class: 'incident' }, portrait(m.client, 96, true), h('div', { class: 'speech' }, h('p', {}, m.incident), box),
-      button({ icon: 'next', label: 'Skip', k: 'skip', first: true, cls: 'chunky', act: () => { this.sh.cue('click'); this.sh.game.endIncident(); } }));
+      button({ icon: 'next', label: 'Skip', k: 'skip', first: true, cls: 'chunky', act: () => { this.sh.cue('click'); this.sh.hush(); this.sh.game.endIncident(); } }));
   }
 
   private brief(p: Play, m: Mission): (Node | null)[] {

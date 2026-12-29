@@ -59,6 +59,12 @@ One slow tune (`audio/tune.ts`) in four layers. The layers are made once after t
 click, start together and loop without a gap; a busy shift only fades layers in. Nothing is
 scheduled while playing, so a slow frame cannot interrupt it.
 
+## Narrator
+A voice tells the story of each level, a few lesson steps, the first rush, how a day ended, and
+the ending: about twenty lines, a few seconds each (`game/narration.ts` decides when). It never
+reads the screen aloud, and nothing is said only by voice that the player must know. A newer
+line replaces an older one, and the music steps back meanwhile. The volume is in Settings.
+
 ## Rules the simulation keeps
 50 ms ticks, plain JSON state, a seeded generator. The same floor and seed give the same
 shift at any speed, across pauses, and after a reload. Nothing vanishes silently: a message

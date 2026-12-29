@@ -19,6 +19,8 @@ export interface Shell {
   /** Has this piece of the screen joined the game yet? */
   shows(piece: Piece): boolean;
   cue(name: Cue): void;
+  /** The player moved on: the narrator stops. */
+  hush(): void;
   say(text: string, tone?: Tone): void;
   settings(tab?: SettingsTab): void;
   pause(): void;

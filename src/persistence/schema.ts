@@ -10,7 +10,7 @@ export const SCHEMA_VERSION = 3;
 export const GAME_VERSION = '2.0.0';
 
 export type Settings = {
-  mute: boolean; master: number; music: number; sfx: number; ambience: number; quiet: boolean;
+  mute: boolean; master: number; music: number; sfx: number; ambience: number; voice: number; quiet: boolean;
   motion: 'system' | 'reduced' | 'full'; colourBlind: boolean; quality: 'auto' | 'low' | 'high'; labels: 'auto' | 'always';
   hints: boolean; quips: boolean; casing: string; light: string;
 };
@@ -54,7 +54,7 @@ export type SaveEnvelope = {
 export const LIMITS = { blueprints: 24, workspaces: 12, name: 40, machines: 80, edges: 240, traceSaved: 400 } as const;
 
 export const defaultSettings = (): Settings => ({
-  mute: false, master: 0.7, music: 0.35, sfx: 0.6, ambience: 0.4, quiet: false, motion: 'system', colourBlind: false,
+  mute: false, master: 0.7, music: 0.35, sfx: 0.6, ambience: 0.4, voice: 0.9, quiet: false, motion: 'system', colourBlind: false,
   quality: 'auto', labels: 'auto', hints: true, quips: true, casing: 'stone', light: 'day',
 });
 export const defaultTraffic = (): SandboxTraffic => ({
@@ -147,7 +147,7 @@ export const simState = obj<SimState>({
 
 const d = defaultSettings();
 export const settings: Decoder<Settings> = obj<Settings>({
-  mute: or(bool, d.mute), master: or(unit, d.master), music: or(unit, d.music), sfx: or(unit, d.sfx), ambience: or(unit, d.ambience), quiet: or(bool, d.quiet),
+  mute: or(bool, d.mute), master: or(unit, d.master), music: or(unit, d.music), sfx: or(unit, d.sfx), ambience: or(unit, d.ambience), voice: or(unit, d.voice), quiet: or(bool, d.quiet),
   motion: or(oneOf('system', 'reduced', 'full'), d.motion), colourBlind: or(bool, d.colourBlind), quality: or(oneOf('auto', 'low', 'high'), d.quality),
   labels: or(oneOf('auto', 'always'), d.labels), hints: or(bool, d.hints), quips: or(bool, d.quips), casing: or(text(20), d.casing), light: or(text(20), d.light),
 });

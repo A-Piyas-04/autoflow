@@ -55,6 +55,7 @@ export class App implements Shell {
   thumbs: Partial<Record<MachineType, string>> = {};
   rail: { open: boolean; tab: RailTab } = { open: false, tab: 'ops' };
   onCue: (name: Cue) => void = () => undefined;
+  onHush: () => void = () => undefined;
   onSettings: () => void = () => undefined;
   readonly modals = new Modals();
   readonly toasts = new Toasts();
@@ -113,6 +114,7 @@ export class App implements Shell {
     return p !== null && shows(p, piece, this.guided);
   }
   cue(name: Cue): void { this.onCue(name); }
+  hush(): void { this.onHush(); }
   say(text: string, tone: Tone = 'info'): void { this.toasts.say(text, tone, this.game.now); }
   announce(text: string): void { this.alive.textContent = text; }
   settings(tab?: SettingsTab): void { this.dialogs.settings(tab); }

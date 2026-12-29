@@ -5,12 +5,14 @@ import './ui/covers.css';
 import './ui/screens.css';
 import { Cues } from './audio/cues';
 import { Mixer } from './audio/mixer';
+import { Narrator } from './audio/narrator';
 import { Score } from './audio/score';
 import { applyCssPalette, setColourBlind } from './art/palette';
 import { MISSIONS } from './content/missions';
 import { machineOf } from './core/graph';
 import { tileCentre } from './core/layout';
 import { Game } from './game/game';
+import { Narration } from './game/narration';
 import type { Play, PlayEvent } from './game/play';
 import { isDone } from './game/progress';
 import { Store, browserStorage } from './persistence/store';
@@ -43,6 +45,9 @@ class Main {
   private readonly mixer = new Mixer();
   private readonly cues = new Cues(this.mixer);
   private readonly score = new Score(this.mixer);
+  private readonly narrator = new Narrator(this.mixer);
+  private readonly narration = new Narration();
+  private told: unknown = null;
   private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
   private last = 0;
   private uiAt = 0;
@@ -61,6 +66,7 @@ class Main {
     this.input = new FloorInput(canvas, this.stage, this.floor, () => (this.game.screen === 'play' && !this.game.cover ? this.game.play : null));
     this.app = new App(this.game, this.input, this.stage, ui);
     this.app.onCue = (c) => this.cues.play(c);
+    this.app.onHush = () => this.narrator.hush();
     this.app.onSettings = () => this.settings();
     this.game.onPlay = (e) => this.hear(e);
     this.game.onSay = (text, tone) => this.app.say(text, tone);
@@ -73,7 +79,7 @@ class Main {
   }
 
   /** For browser tests on the dev server. Not in the production build. */
-  get debug(): { game: Game; stage: Stage; app: App } { return { game: this.game, stage: this.stage, app: this.app }; }
+  get debug(): { game: Game; stage: Stage; app: App; narrator: Narrator; mixer: Mixer } { return { game: this.game, stage: this.stage, app: this.app, narrator: this.narrator, mixer: this.mixer }; }
 
   get reduced(): boolean {
     const { motion } = this.game.data.settings;
@@ -90,6 +96,7 @@ class Main {
   private settings(): void {
     const s = this.game.data.settings;
     this.mixer.set(s);
+    if (!this.mixer.talks) this.narrator.hush();
     document.documentElement.dataset.motion = this.reduced ? 'reduced' : 'full';
     const look = [s.casing, s.colourBlind, s.quality, s.light].join('|');
     if (look === this.look) return;
@@ -112,6 +119,7 @@ class Main {
     if (this.game.screen !== 'play') this.dress();
     this.app.arrive();
     this.scene();
+    this.narrate();
     const { cover, outcome } = this.game;
     if (cover === 'results' && outcome) {
       this.app.toasts.clear();
@@ -120,6 +128,15 @@ class Main {
       if (medal === 'gold') this.cues.play('medal');
       this.app.announce(passed ? `Shift passed${medal ? `, ${medal} medal` : ''}` : 'Shift not passed');
     }
+  }
+
+  /** A new scene may have a line. Leaving a floor ends whatever was being said about it. */
+  private narrate(): void {
+    const here = this.game.screen === 'play' ? this.game.play : this.game.screen;
+    if (here !== this.told) this.narrator.hush();
+    this.told = here;
+    const s = this.narration.scene(this.game);
+    if (s) void this.narrator.say(s.id, s.wait);
   }
 
   private hear(e: PlayEvent): void {
@@ -283,6 +300,8 @@ class Main {
     if (now - this.uiAt < UI_EVERY) return;
     this.uiAt = now;
     this.app.refresh();
+    const word = this.narration.coach(this.game, this.app.coach.line());
+    if (word) void this.narrator.say(word);
     this.stage.setFree(this.app.free());
     const p = this.game.play;
     if (p) this.game.camera = this.stage.view;

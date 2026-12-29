@@ -5,7 +5,9 @@ machines on a workshop floor, wire them together, test them for free, then open 
 and keep the system running through the rush.
 
 A single-player browser game in TypeScript and Three.js. No server, no account, no
-telemetry. Models, textures and sound are all made in code.
+telemetry. Models, textures, music and effects are made in code. The narrator is recorded with
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open-source voice (Apache 2.0);
+`scripts/voice.py` makes the recordings.
 
 ## Run, test, build
 
@@ -77,7 +79,7 @@ src/
   game/         one floor (play.ts), the whole game (game.ts), rewards, lessons, what is shown when
   persistence/  schema and validation, migration, autosave, backup files
   render/       Three.js: stage, machines, cables, messages, workshop
-  audio/        Web Audio mixer, effects, one looping tune in four layers
+  audio/        Web Audio mixer, effects, one looping tune in four layers, the narrator
   ui/           DOM interface, keyboard, pointer and touch input
   art/          the palette, the only source of colour
 tests/          Vitest suites, reference solutions, balance table

@@ -1,7 +1,9 @@
-export type Levels = { master: number; music: number; sfx: number; ambience: number; mute: boolean; quiet: boolean };
-export type Bus = 'music' | 'sfx' | 'ambience';
+export type Levels = { master: number; music: number; sfx: number; ambience: number; voice: number; mute: boolean; quiet: boolean };
+export type Bus = 'music' | 'sfx' | 'ambience' | 'voice';
 
 const MAX_VOICES = 8;
+/** How far music and machines step back while the narrator speaks. */
+const DUCK = 0.4;
 
 /**
  * Web Audio plumbing: music, effects and machine sounds into one master. Only the effects pass
@@ -13,7 +15,8 @@ export class Mixer {
   private readonly bus: Partial<Record<Bus, GainNode>> = {};
   private voices = 0;
   private hidden = false;
-  private levels: Levels = { master: 0.7, music: 0.35, sfx: 0.6, ambience: 0.4, mute: false, quiet: false };
+  private ducked = false;
+  private levels: Levels = { master: 0.7, music: 0.35, sfx: 0.6, ambience: 0.4, voice: 0.9, mute: false, quiet: false };
 
   /** Only ever called from a real click, tap or key press. */
   unlock(): void {
@@ -33,9 +36,9 @@ export class Mixer {
       master.gain.value = 0;
       master.connect(ctx.destination);
       limit.connect(master);
-      for (const b of ['music', 'sfx', 'ambience'] as const) {
+      for (const b of ['music', 'sfx', 'ambience', 'voice'] as const) {
         const g = ctx.createGain();
-        g.connect(b === 'music' ? master : limit);
+        g.connect(b === 'music' || b === 'voice' ? master : limit);
         this.bus[b] = g;
       }
       this.ctx = ctx;
@@ -52,10 +55,26 @@ export class Mixer {
     if (!ctx || !this.master) return;
     const soft = l.quiet ? 0.45 : 1;
     this.master.gain.setTargetAtTime(l.mute ? 0 : l.master * soft, ctx.currentTime, 0.12);
-    this.bus.music?.gain.setTargetAtTime(l.music, ctx.currentTime, 0.04);
+    this.bus.voice?.gain.setTargetAtTime(l.voice, ctx.currentTime, 0.04);
     this.bus.sfx?.gain.setTargetAtTime(l.sfx, ctx.currentTime, 0.04);
-    this.bus.ambience?.gain.setTargetAtTime(l.ambience, ctx.currentTime, 0.04);
+    this.level(0.04);
   }
+
+  private level(slow: number): void {
+    const { ctx, levels } = this;
+    if (!ctx) return;
+    const back = this.ducked ? DUCK : 1;
+    this.bus.music?.gain.setTargetAtTime(levels.music * back, ctx.currentTime, slow);
+    this.bus.ambience?.gain.setTargetAtTime(levels.ambience * back, ctx.currentTime, slow);
+  }
+
+  /** Makes room for the narrator, and gives it back slowly. */
+  duck(on: boolean): void {
+    this.ducked = on;
+    this.level(on ? 0.12 : 0.5);
+  }
+  /** Is anybody going to hear the narrator? */
+  get talks(): boolean { return !this.levels.mute && this.levels.voice > 0 && this.levels.master > 0; }
 
   /** A hidden tab is silent, and fades back in when it returns. */
   hide(on: boolean): void {
