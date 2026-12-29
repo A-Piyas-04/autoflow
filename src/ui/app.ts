@@ -191,6 +191,8 @@ export class App implements Shell {
     const rail = this.rail.open ? box(this.railPart.el) : null;
     const side = rail !== null && rail.left > w * 0.4;
     const floor = Math.min(box(this.tray.el)?.top ?? hgt, small ? box(this.actions.el)?.top ?? hgt : hgt, rail && !side ? rail.top : hgt);
-    return { x: 8, y: top, w: Math.max(120, (side ? rail.left : w) - 16), h: Math.max(120, floor - top - 12) };
+    // Narrow desktop windows: move over a little, so the goals do not lie on the floor's corner.
+    const left = !small && w < 1200 ? 118 : 8;
+    return { x: left, y: top, w: Math.max(120, (side ? rail.left : w) - left - 8), h: Math.max(120, floor - top - 12) };
   }
 }

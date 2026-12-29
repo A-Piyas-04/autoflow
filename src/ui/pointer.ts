@@ -5,8 +5,11 @@ import type { Play } from '../game/play';
 import type { Stage } from '../render/stage';
 import { h, s } from './dom';
 
-type Px = { x: number; y: number };
+/** A place on the screen. `above`: the hand must come from above, there is no room below. */
+type Px = { x: number; y: number; above?: boolean };
 const LOOP = 1900;
+/** Room the hand needs below its fingertip, in pixels, with its bounce. */
+const REACH = 72;
 const ease = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 /** The hand that shows a lesson instead of explaining it: it drags, taps and points. */
@@ -37,9 +40,11 @@ export class Pointer {
     if (!to) return;
     const go = from ? ease(Math.min(1, Math.max(0, (t - 0.15) / 0.55))) : 1;
     const tap = from ? 0 : Math.abs(Math.sin(t * Math.PI * 2)) * 10;
+    // Near the bottom edge the hand comes from above, so it is never cut off.
+    const down = to.above === true || Math.max(to.y, from?.y ?? 0) + REACH > window.innerHeight;
     const x = from ? from.x + (to.x - from.x) * go : to.x;
-    const y = (from ? from.y + (to.y - from.y) * go : to.y) + tap;
-    this.hand.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    const y = (from ? from.y + (to.y - from.y) * go : to.y) + (down ? -tap : tap);
+    this.hand.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${down ? ' rotate(180deg)' : ''}`;
     this.hand.style.opacity = from && !reduced ? String(Math.min(1, t / 0.1, (1 - t) / 0.12)) : '1';
     this.lead(from, point.at === 'wire' ? { x, y } : null);
   }
@@ -54,11 +59,11 @@ export class Pointer {
   private ends(p: Play, point: Point, stage: Stage): [Px | null, Px | null] {
     const g = p.graph;
     this.tile.setAttribute('visibility', point.at === 'card' || point.at === 'tile' ? 'visible' : 'hidden');
-    if (point.at === 'button') return [null, middle(`[data-k="${point.k}"]`)];
+    if (point.at === 'button') return [null, press(`[data-k="${point.k}"]`)];
     if (point.at === 'card' || point.at === 'tile') {
       const c = tileCentre(g, point.x, point.y);
       this.outline(c, stage);
-      return [point.at === 'card' ? middle(`[data-k="card-${point.type}"]`) : null, this.at(stage, c.x, c.z)];
+      return [point.at === 'card' ? inside(`[data-k="card-${point.type}"]`, 0.4) : null, this.at(stage, c.x, c.z)];
     }
     const m = machineOf(g, point.at === 'wire' ? point.to : point.id);
     if (!m) return [null, null];
@@ -83,9 +88,18 @@ export class Pointer {
   }
 }
 
-function middle(sel: string): Px | null {
+/** A spot in the middle of an element, some way down it. */
+function inside(sel: string, part: number): Px | null {
   const r = document.querySelector(sel)?.getBoundingClientRect();
-  return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height * 0.78 } : null;
+  return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height * part } : null;
+}
+
+/** Where to press a button without hiding its name: its lower edge, or its upper edge when it sits at the bottom of the window. */
+function press(sel: string): Px | null {
+  const low = inside(sel, 0.78);
+  if (!low || low.y + REACH <= window.innerHeight) return low;
+  const high = inside(sel, 0.12);
+  return high && { ...high, above: true };
 }
 
 /** A work glove, pointing. The fingertip is its top left corner. */

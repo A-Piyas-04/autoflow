@@ -1,5 +1,6 @@
 *, *::before, *::after { box-sizing: border-box; }
 :root { --r: 16px; --rc: 11px; --edge: 16px; --ink: var(--canvas); --lift: 0 10px 28px rgb(0 0 0 / .28); }
+@media (min-width: 1200px) and (min-height: 700px) { :root { --edge: 28px; } }
 body { font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(--text); -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
 #ui[data-screen] > * { pointer-events: none; }
