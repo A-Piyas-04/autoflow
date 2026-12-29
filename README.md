@@ -67,6 +67,7 @@ seconds during a shift, and when the tab is hidden. A shift comes back paused wh
 - If two tabs are open, the older one stops saving and asks which game to keep.
 - A save from the first AUTOFLOW is converted automatically and its original text is kept.
 
+
 ## Layout
 
 ```
